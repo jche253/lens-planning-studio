@@ -14,6 +14,10 @@ Extraction, manual input and interpreted text all enter this same model. Each ex
 
 PNG/JPEG/pasted images → local Tesseract worker → labeled text parser → identity check → clear values populate form / conflicts await resolution → clinician confirmation.
 
+Webcam/phone camera capture uses an explicit user action and browser camera permission, with no microphone request. The live preview can switch cameras, capture, retake and review a still image before passing a local JPEG to the same import/OCR pipeline. Tracks stop on capture, close, hidden-page transition, navigation/rerender and session clear. Late permission results are stopped if the dialog was closed. A separate `capture="environment"` file input invokes native phone capture where supported; ordinary file uploads remain available. No video or photo is uploaded to an extraction service. Camera hardware and browser permission support vary.
+
+Examination date is no longer shown in the case form, report preview, PDFs or vault list. Existing date metadata remains compatible with saved vaults and source-consistency checking. Snapshot creation timestamps are retained for provenance. K axes, ACD, lens thickness and WTW can be blank for general planning; provided values are still validated. The separate ACIOL sizing workflow still requires confirmed WTW.
+
 PDF → local PDF.js text extraction and page rendering → local OCR if the text layer is insufficient → same parser and merge path. PDFs are limited to 15 pages and individual source files to 20 MB.
 
 The parser accepts explicit OD/OS sections and explicit units. It refuses ambiguous bilateral column layout, repeated readings, missing units, decimal commas and detected nonstandard K values. The bounded Barrett input adapter uses explicit `(R)` / `(L)` field labels and documented form units. The document is always data, never code or model instructions. Scanned/rotated/noisy/device-specific sources need further validation. No language model is called.

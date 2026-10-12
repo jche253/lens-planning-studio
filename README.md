@@ -20,7 +20,8 @@ For browser acceptance checks, start the dev server, install Playwright Chromium
 ## Features
 
 - Glass desktop/mobile UI, independently reviewed OD/OS measurements, manual entry and keyboard dictation.
-- Local image OCR and PDF parsing with actual editable-form population, conservative ambiguity handling, provenance and explicit conflicts.
+- Local image OCR and PDF parsing with actual editable-form population, conservative ambiguity handling, provenance and explicit conflicts. Use camera provides webcam/phone live capture, retake and review; Phone camera opens the native mobile capture picker where supported.
+- Examination date is omitted from the case form and reports. K axes, lens thickness and WTW are optional for general planning (WTW remains necessary for the separate ACIOL sizing estimate).
 - Searchable lens catalog, independent primary/backup placement scenarios, source register, rule-of-9s planning approximation and ACIOL sizing estimate.
 - Confirmed versioned planning snapshots; edits invalidate exports. No fabricated powers or predicted refractions.
 - Modern and Barrett-style monochrome PDF/print layouts, Letter/A4 and native sharing when available.

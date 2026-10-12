@@ -2,6 +2,8 @@
 
 2026-10-12. **Demonstration release; no clinical calculations validated.**
 
+Camera/optional-field update: 16 unit checks pass, including a snapshot with blank K axes, WTW and lens thickness and no examination date in PDF output. Simulated-camera browser checks pass for capture, retake, camera-track shutdown, no audio, OCR handoff, permission denial and the phone-capture file input at 360 px. Actual webcam/phone hardware has not been tested in this environment. Examination date is removed from the case form, report preview, PDFs and vault list; historical source metadata remains backward compatible.
+
 ## Passed checks
 
 - Shared-model unit checks: explicit laterality and units; blank preservation; missing laterality; bilateral ambiguity; repeated readings; TK withholding; decimal ambiguity; manual conflicts; dictated correction; confirmation gating; exact adapter payload; stale results; plausibility flags.
