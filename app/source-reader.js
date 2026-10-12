@@ -1,3 +1,4 @@
+import {readAlternateLayout} from './alternate-layout.js';
 import {createWorker} from 'tesseract.js';
 
 export async function readImage(blob){
@@ -9,15 +10,38 @@ export async function readImage(blob){
  try{
   const {data}=await worker.recognize(canvas,{}, {text:true,blocks:true});
   const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)));
-  const headers=words.filter(w=>/^(OD|OS|0D|0S)$/.test(w.text));
-  const od=headers.find(w=>/^[O0]D$/.test(w.text)),os=headers.find(w=>/^[O0]S$/.test(w.text));
-  if(!od||!os||Math.abs(od.bbox.y0-os.bbox.y0)>Math.max(od.bbox.y1-od.bbox.y0,os.bbox.y1-os.bbox.y0)*2||Math.abs(od.bbox.x0-os.bbox.x0)<canvas.width*.35||!/BIOMETRIC\s+VALUES/i.test(data.text))return {text:(await worker.recognize(blob)).data.text};
+  const findPair=(right,left)=>{for(const a of words.filter(w=>right.test(w.text)))for(const b of words.filter(w=>left.test(w.text)))if(Math.abs(a.bbox.y0-b.bbox.y0)<Math.max(a.bbox.y1-a.bbox.y0,b.bbox.y1-b.bbox.y0)*2&&Math.abs(a.bbox.x0-b.bbox.x0)>canvas.width*.35)return [a,b];};
+  const pair=findPair(/^[O0]D$/i,/^[O0]S$/i)||findPair(/^right$/i,/^left$/i);
+  let identityText;
+  if(pair&&Math.min(...pair.map(w=>w.bbox.y0))>50*scale){
+   const cutoff=Math.max(1,Math.min(...pair.map(w=>w.bbox.y0))-8*scale);
+   await worker.setParameters({tessedit_pageseg_mode:'6'});
+   const identityRead=(await worker.recognize(canvas,{rectangle:{left:0,top:0,width:Math.round(canvas.width*.5),height:Math.round(cutoff)}},{text:true,blocks:true})).data;
+   identityText=identityRead.text;
+   const idLine=(identityRead.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines)).find(l=>/Patient\s+[I1]D/i.test(l.text));
+   const idWord=idLine?.words.find(w=>/^[*\d]{5,30}$/.test(w.text));
+   if(idWord&&idWord.text.includes('*')){
+    const box=idWord.bbox,x=box.x0/scale-2,y=box.y0/scale-2,w=(box.x1-box.x0)/scale+4,h=(box.y1-box.y0)/scale+4;
+    const crop=document.createElement('canvas');crop.width=Math.ceil(w*5)+40;crop.height=Math.ceil(h*5)+40;const ctx=crop.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,x,y,w,h,20,20,w*5,h*5);
+    await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789'});
+    const numeric=(await worker.recognize(crop)).data.text.trim();if(/^\d{5,30}$/.test(numeric))identityText=identityText.replace(idWord.text,numeric);
+   }
+   await worker.setParameters({tessedit_pageseg_mode:'3',tessedit_char_whitelist:''});
+  }
+  const lenstar=/Anterior\s+Cornea/i.test(data.text)&&/K1\s*\[D/i.test(data.text);
+  const compact=/LVC\s+mode/i.test(data.text)&&/Target\s*ref/i.test(data.text)&&/K1:/i.test(data.text);
+  if(pair&&(lenstar||compact)){return {text:data.text,identityText,columns:await readAlternateLayout(worker,canvas,bitmap,words,scale,pair,lenstar?'lenstar':'compact')};}
+  if(!pair||!/BIOMETRIC\s+VALUES/i.test(data.text))return {text:(await worker.recognize(blob)).data.text};
+  const [od,os]=pair;
   const split=Math.round(((od.bbox.x0+od.bbox.x1)/2+(os.bbox.x0+os.bbox.x1)/2)/2);
+  const tableTop=Math.max(0,Math.min(od.bbox.y0,os.bbox.y0)-5*scale);
+  const k2rows=words.filter(w=>/^K2$/i.test(w.text)&&w.bbox.y0>tableTop).sort((a,b)=>a.bbox.y0-b.bbox.y0).slice(0,2);
+  const tableBottom=k2rows.length===2?Math.min(canvas.height,Math.max(...k2rows.map(w=>w.bbox.y1))+6*scale):canvas.height;
   await worker.setParameters({tessedit_pageseg_mode:'6'});
   const columns=[];
   for(const [eye,header]of [['OD',od],['OS',os]]){
    const left=header.bbox.x0<split?0:split,width=header.bbox.x0<split?split:canvas.width-split;
-   const result=await worker.recognize(canvas,{rectangle:{left,top:0,width,height:canvas.height}});
+   const result=await worker.recognize(canvas,{rectangle:{left,top:tableTop,width,height:tableBottom-tableTop}});
    const columnWords=words.filter(w=>w.bbox.x0>=left&&w.bbox.x1<=left+width);
    const al=columnWords.find(w=>w.text==='AL');
    const sameRow=(a,b)=>Math.abs((a.bbox.y0+a.bbox.y1-b.bbox.y0-b.bbox.y1)/2)<12*scale/3;
@@ -34,7 +58,7 @@ export async function readImage(blob){
      const ctx=crop.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,box.x,box.y,box.width,box.height,20,20,box.width*5,box.height*5);
      const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<200?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}ctx.putImageData(pixels,0,0);
      let value=(await worker.recognize(crop)).data.text.trim();
-     if(!/^\d+\.\d+$/.test(value)){
+     if(!/^\d+\.\d{1,2}$/.test(value)){
       ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.drawImage(bitmap,box.x,box.y,box.width,box.height,20,20,box.width*5,box.height*5);
       const retry=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<retry.data.length;i+=4){const v=retry.data[i]<225?0:255;retry.data[i]=retry.data[i+1]=retry.data[i+2]=v;}ctx.putImageData(retry,0,0);
       value=(await worker.recognize(crop)).data.text.trim();
@@ -48,13 +72,14 @@ export async function readImage(blob){
      const alternate=document.createElement('canvas'),factor=Math.min(4,2400/bitmap.width);alternate.width=Math.round(bitmap.width*factor);alternate.height=Math.round(bitmap.height*factor);
      alternate.getContext('2d').imageSmoothingEnabled=false;alternate.getContext('2d').drawImage(bitmap,0,0,alternate.width,alternate.height);
      const edge=Math.round(split/canvas.width*alternate.width),isLeft=left===0;
-     const alt=await worker.recognize(alternate,{rectangle:{left:isLeft?0:edge,top:0,width:isLeft?edge:alternate.width-edge,height:alternate.height}});
+     const altTop=Math.floor(tableTop/canvas.height*alternate.height),altBottom=Math.ceil(tableBottom/canvas.height*alternate.height);
+     const alt=await worker.recognize(alternate,{rectangle:{left:isLeft?0:edge,top:altTop,width:isLeft?edge:alternate.width-edge,height:altBottom-altTop}});
      wtw=readWTW(alt.data.text);
     }
     if(wtw)cells.wtw={value:wtw,region:{left,top:0,width,height:canvas.height}};
    }
    columns.push({eye,text:result.data.text,cells,region:{left,top:0,width,height:canvas.height},header:header.text});
   }
-  return {text:data.text,columns};
+  return {text:data.text,identityText,columns};
  }finally{bitmap.close();await worker.terminate();}
 }

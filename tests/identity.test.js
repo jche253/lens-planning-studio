@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extractText} from '../app/extract.js';
 import {blank,sample,mergePatient,changePatient,requestSnapshot,validateEye} from '../app/model.js';
+test('device header labels without colons and operator boundaries are recognized',()=>{
+ const r=extractText('Patient EXAMPLE, TEST\nPatient 1D 000123\nPhysician Dr Sample Operator Administrator');
+ assert.deepEqual(r.identity,{name:'EXAMPLE',id:'000123',surgeon:'Dr Sample'});
+});
 test('same-line patient and surgeon labels remain separate and IDs retain zeros',()=>{
  const r=extractText("Surgeon: Dr. Lin Patient: O'Neill, Sam ID: 000042 Date: 2026-10-12");
  assert.deepEqual(r.identity,{surgeon:'Dr. Lin',name:"O'Neill",id:'000042'});

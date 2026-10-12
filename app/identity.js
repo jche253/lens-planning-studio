@@ -1,7 +1,9 @@
 // Label-based extraction only. Never guess a surname from an unordered full name.
 export function extractIdentity(text, source = {}) {
   const identity = {}, provenance = {}, warnings = [];
-  const labels = /\b((?:patient|pt\.?)\s+(?:last\s*name|surname|family\s*name|name(?:\s*\(last\s*,\s*first\))?|id|number|no\.?)|last\s*name|surname|family\s*name|doctor\s*name|surgeon(?:\s*name)?|physician(?:\s*name)?|doctor|exam(?:ination)?\s*date|date\s*of\s*birth|DOB|date|sex|gender|age|(?:patient|pt\.?)(?=\s*[:=])|(?:ID|MRN)(?=\s*[:=#]))\s*[:=#]?\s*/gi;
+  const labels = /\b((?:patient|pt\.?)\s+(?:last\s*name|surname|family\s*name|name(?:\s*\(last\s*,\s*first\))?|[i1]d|number|no\.?)|last\s*name|surname|family\s*name|doctor\s*name|surgeon(?:\s*name)?|physician(?:\s*name)?|doctor|exam(?:ination)?\s*date|date\s*of\s*birth|DOB|date|operator|gender|sex|age|(?:patient|pt\.?)(?=\s|[:=])|(?:ID|MRN)(?=\s*[:=#]|\s+\d))\s*[:=#]?\s*/gi;
+  const header=text.split(/\r?\n/).slice(0,4).find(line=>/^[\p{L} '\-]+,\s*[\p{L} '\-]+,\s*\d{1,2}\/\d{1,2}\/\d{4}/u.test(line));
+  if(header)text='Patient: '+header.split(',').slice(0,2).join(',')+'\n'+text;
   const matches = [...text.matchAll(labels)];
   const candidates = {};
   for (let i=0;i<matches.length;i++) {
@@ -12,7 +14,7 @@ export function extractIdentity(text, source = {}) {
     if (!raw || raw.length>160) continue;
     let key, value=raw;
     if (/surgeon|doctor|physician/.test(label)) key='surgeon';
-    else if (/^(?:id|mrn)$|\s(?:id|number|no\.?)$/.test(label)) key='id';
+    else if (/^(?:id|mrn)$|\s(?:[i1]d|number|no\.?)$/.test(label)) key='id';
     else if (/exam.*date/.test(label)) {key='date';if(!/^\d{4}-\d{2}-\d{2}$/.test(value))continue;}
     else if (/last\s*name|surname|family\s*name|patient|^pt/.test(label)) {
       key='name';
