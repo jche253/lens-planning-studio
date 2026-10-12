@@ -1,0 +1,43 @@
+# Architecture and data flow
+
+Version 0.1 is a demonstration, not a clinically released calculator.
+
+The Vite application builds to static files. There is no application API, case database, remote OCR endpoint, analytics, or cloud vault. Browser-delivered code is inspectable even though the GitHub source repository is private.
+
+## Shared model
+
+`app/model.js` owns versioned cases, bilateral fields, provenance, correction history, review state, scenarios, revisions and snapshots. `change` invalidates eye confirmation and previous results; `merge` returns differing existing values as conflicts. Blank values stay blank. The required input subset is AL/K1/K2; this is a demonstration input requirement, not a statement of Barrett requirements.
+
+Extraction, manual input and interpreted text all enter this same model. Each extracted field retains original value, file/page, original text, current value and history. Region coordinates are not yet supplied by this conservative text parser. There is no claim of device-level extraction validation.
+
+## Local processing
+
+PNG/JPEG/pasted images → local Tesseract worker → labeled text parser → identity check → clear values populate form / conflicts await resolution → clinician confirmation.
+
+PDF → local PDF.js text extraction and page rendering → local OCR if the text layer is insufficient → same parser and merge path. PDFs are limited to 15 pages and individual source files to 20 MB.
+
+The parser accepts explicit OD/OS sections and explicit units. It refuses ambiguous bilateral column layout, repeated readings, missing units, decimal commas and detected nonstandard K values. The bounded Barrett input adapter uses explicit `(R)` / `(L)` field labels and documented form units. The document is always data, never code or model instructions. Scanned/rotated/noisy/device-specific sources need further validation. No language model is called.
+
+Keyboard dictation is supported through the structured text box and ordinary inputs. The OS/browser dictation service may process speech remotely under its own settings. The app does not request microphone access or enable an integrated remote speech recognizer. Parsed dictation requires numeric values, explicit field/eye and units. Ambiguous speech requires correction.
+
+## Calculation adapter v1
+
+`requestSnapshot(case)` returns a deep copy containing `interfaceVersion: iol-planning/1`, revision, patient, eyes, scenarios, requested formula, provider, validation and UTC timestamp. It requires valid confirmed included eyes. `calculate(case)` returns `{request,status:'unavailable',reason}`. It never emits lens powers or refractions. The UI checks the originating revision before accepting a response. Source processing uses a session epoch so a cleared case does not receive delayed OCR results.
+
+The future provider must establish usage rights, exact formula/version, required inputs, units, constant semantics, supported case types/placements, commercially available powers and independent numerical validation. Prior corneal refractive surgery is unsupported. Toric integration is unavailable. No formula conversions are assumed.
+
+The recorded reference fixture is isolated from `calculate`. Its expected outputs are only used by a visibly marked layout demonstration and audit. They are never interpolation data or a production engine. Demo power selection is labeled separately from the recorded closest-target row.
+
+## Reports
+
+Both previews and jsPDF exports consume the same snapshot. Relevant edits mark it stale and disable export. Reports explicitly say planning only or recorded reference demonstration. Modern and Barrett-style views use bilateral layout and preserve formula dependency/provenance. No APACRS branding or affiliation is asserted. The downloaded PDF is vector black/gray text and borders. Each lens/placement group gets a page, pairing eyes where practical; long provenance wraps onto a labeled continuation page. Browser printing uses monochrome CSS. Sources are omitted from exports; optional source inclusion is not implemented.
+
+## Vault
+
+Only an encrypted JSON envelope is persisted under the `lens-vault` localStorage key. PBKDF2-SHA256 (600,000 iterations, random 128-bit salt) derives a nonextractable AES-GCM-256 key; each save uses a new 96-bit IV and authenticated version context. Passphrases and decrypted records remain only in memory. A 5-minute activity timer, explicit lock, and clear session remove in-memory case/preview state. Encrypted backup restore authenticates before parsing and validates schema. There is no forgotten-passphrase recovery. Browser storage deletion destroys local saved history unless backed up.
+
+The key-management design and implementation have not received independent security review. XSS, malicious extensions, compromised devices, screenshots, unlocked memory and exported files are outside the at-rest protection. This is not a HIPAA compliance claim. Clinical deployment requires organizational, legal and security assessment.
+
+## Static hosting controls
+
+`public/_headers` specifies CSP, no-sniff, no-referrer and disabled microphone/camera/geolocation. Host support must be verified; the source file alone is not proof headers are enforced. No patient information appears in URLs or application logs. All OCR assets are served from the same origin and case content does not travel in asset requests. Hosting infrastructure still handles ordinary IP/request metadata. Offline history can be unlocked in an already loaded page; no service worker is installed, so offline cold-start availability is not promised. Offline storage does not imply offline clinical calculation.

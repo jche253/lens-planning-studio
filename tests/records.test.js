@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {validateRecords} from '../app/records.js';import {sample,requestSnapshot} from '../app/model.js';
+test('vault schema accepts app records and rejects injected scenario eye',()=>{const c=sample();assert.deepEqual(validateRecords([c]),[c]);c.scenarios[0].eye='<img onerror=alert(1)>';assert.throws(()=>validateRecords([c]));});
+test('excluded eyes cannot retain active scenarios',()=>{const c=sample();Object.values(c.eyes).forEach(e=>e.confirmed=true);c.eyes.OD.enabled=false;assert.throws(()=>requestSnapshot(c));});
+test('snapshot is independent of later mutations',()=>{const c=sample();Object.values(c.eyes).forEach(e=>e.confirmed=true);const s=requestSnapshot(c);c.eyes.OD.fields.al.value='30';assert.equal(s.eyes.OD.fields.al.value,'24.12');});

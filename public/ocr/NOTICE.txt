@@ -1,0 +1,11 @@
+Local OCR assets
+
+Tesseract.js 6.x and Tesseract.js-core: Apache License 2.0.
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+
+English trained data: Tesseract tessdata 4.0, Apache License 2.0.
+https://github.com/tesseract-ocr/tessdata
+Downloaded from https://tessdata.projectnaptha.com/4.0.0/eng.traineddata.gz
+
+Third-party JavaScript dependencies retain their package licenses in the dependency distribution. No Barrett formula implementation is distributed.

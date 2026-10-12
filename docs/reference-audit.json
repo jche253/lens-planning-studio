@@ -1,0 +1,221 @@
+{
+  "fixture": "BARRETT-AR40E-001",
+  "date": "2026-10-12",
+  "extraction": [
+    {
+      "eye": "OD",
+      "field": "al",
+      "expected": "25.71",
+      "actual": "25.71",
+      "status": "PASS"
+    },
+    {
+      "eye": "OD",
+      "field": "k1",
+      "expected": "40.31",
+      "actual": "40.31",
+      "status": "PASS"
+    },
+    {
+      "eye": "OD",
+      "field": "k2",
+      "expected": "42.06",
+      "actual": "42.06",
+      "status": "PASS"
+    },
+    {
+      "eye": "OD",
+      "field": "acd",
+      "expected": "",
+      "actual": "",
+      "status": "PASS"
+    },
+    {
+      "eye": "OD",
+      "field": "lt",
+      "expected": "",
+      "actual": "",
+      "status": "PASS"
+    },
+    {
+      "eye": "OD",
+      "field": "wtw",
+      "expected": "",
+      "actual": "",
+      "status": "PASS"
+    },
+    {
+      "eye": "OS",
+      "field": "al",
+      "expected": "25.78",
+      "actual": "25.78",
+      "status": "PASS"
+    },
+    {
+      "eye": "OS",
+      "field": "k1",
+      "expected": "40.16",
+      "actual": "40.16",
+      "status": "PASS"
+    },
+    {
+      "eye": "OS",
+      "field": "k2",
+      "expected": "42.03",
+      "actual": "42.03",
+      "status": "PASS"
+    },
+    {
+      "eye": "OS",
+      "field": "acd",
+      "expected": "",
+      "actual": "",
+      "status": "PASS"
+    },
+    {
+      "eye": "OS",
+      "field": "lt",
+      "expected": "",
+      "actual": "",
+      "status": "PASS"
+    },
+    {
+      "eye": "OS",
+      "field": "wtw",
+      "expected": "",
+      "actual": "",
+      "status": "PASS"
+    }
+  ],
+  "numerical": [
+    {
+      "eye": "OD",
+      "power": 19.5,
+      "expectedRefraction": -1.63,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 19.5,
+      "expectedRefraction": -1.69,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OD",
+      "power": 19,
+      "expectedRefraction": -1.26,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 19,
+      "expectedRefraction": -1.31,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OD",
+      "power": 18.5,
+      "expectedRefraction": -0.89,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 18.5,
+      "expectedRefraction": -0.95,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OD",
+      "power": 18,
+      "expectedRefraction": -0.53,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 18,
+      "expectedRefraction": -0.58,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OD",
+      "power": 17.5,
+      "expectedRefraction": -0.17,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 17.5,
+      "expectedRefraction": -0.23,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OD",
+      "power": 17,
+      "expectedRefraction": 0.18,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 17,
+      "expectedRefraction": 0.13,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OD",
+      "power": 16.5,
+      "expectedRefraction": 0.53,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    },
+    {
+      "eye": "OS",
+      "power": 16.5,
+      "expectedRefraction": 0.47,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED: authorized Barrett engine unavailable"
+    }
+  ],
+  "continuous": [
+    {
+      "eye": "OD",
+      "expected": 17.96,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED"
+    },
+    {
+      "eye": "OS",
+      "expected": 17.88,
+      "actual": null,
+      "difference": null,
+      "status": "BLOCKED"
+    }
+  ],
+  "scope": "This calculator input PDF does not validate raw biometer layouts."
+}

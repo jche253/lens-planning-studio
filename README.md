@@ -1,0 +1,33 @@
+# Lens Planning Studio
+
+A responsive, local-first IOL planning **demonstration**. Clinical Barrett and toric calculations are unavailable pending authorized integration and independent validation. Do not use the demonstration to select treatment.
+
+## Run
+
+Use Node.js 22+ and pnpm 11+.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm test
+pnpm build
+```
+
+Local OCR worker/core/language files are included in `public/ocr`; the app does not download OCR code from a third-party CDN. Regenerate them with `node scripts/prepare-assets.mjs` after dependency changes. That setup script fetches the English language data only; never provide patient data to it.
+
+For browser acceptance checks, start the dev server, install Playwright Chromium or provide `BROWSER_CHANNEL=msedge`, then run `node scripts/browser-test.mjs`. The script generates/uses synthetic inputs and writes ignored screenshots/PDF examples. The private reference audit optionally uses `REFERENCE_INPUT_PDF`; see `.env.example`. It never writes source patient details into its audit output.
+
+## Features
+
+- Glass desktop/mobile UI, independently reviewed OD/OS measurements, manual entry and keyboard dictation.
+- Local image OCR and PDF parsing with actual editable-form population, conservative ambiguity handling, provenance and explicit conflicts.
+- Searchable lens catalog, independent primary/backup placement scenarios, source register, rule-of-9s planning approximation and ACIOL sizing estimate.
+- Confirmed versioned planning snapshots; edits invalidate exports. No fabricated powers or predicted refractions.
+- Modern and Barrett-style monochrome PDF/print layouts, Letter/A4 and native sharing when available.
+- Passphrase-encrypted browser-local history, lock, backup and restore.
+
+See [architecture](docs/ARCHITECTURE.md), [clinical sources](docs/CLINICAL-SOURCES.md), [validation](docs/VALIDATION.md), [reference audit](docs/reference-audit.json), and [deployment](docs/DEPLOYMENT.md).
+
+## Release gates
+
+The public URL is a demo. Repository privacy does not make browser code secret. No patient files, vaults, source screenshots or generated patient reports may be committed. No API key or restricted engine is embedded. Licensed Barrett access, device validation, clinical validation and security/compliance assessment remain external dependencies.
