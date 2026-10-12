@@ -8,12 +8,12 @@ export function makePDF(s,style='Modern comparison',paper='Letter'){
  function flow(line,size=9){const lines=d.splitTextToSize(clean(line),W-30);for(const l of lines){if(y>H-23){footer();d.addPage();heading('IOL planning - continued');}text(l,15,y,size,W-30);y+=size*.45;}y+=3;}
  if(s.results?.length){
   heading('IOL FORMULA / RESEARCH REPORT');flow('Formula: '+s.formula+' / Implementation: '+(s.provider||'unavailable'),10);
-  flow('Not clinically validated. No treatment recommendation. Sample power grid is not verified manufacturer inventory. No optional axial-length adjustment or placement correction.',9);
+  flow('Not clinically validated. No treatment recommendation. Sample power grid is not verified manufacturer inventory. Formula assumptions are listed per result. No placement correction.',9);
   for(const [scenarioIndex,sc]of s.scenarios.entries()){if(scenarioIndex){footer();d.addPage();heading('IOL FORMULA / RESEARCH REPORT');flow('Formula: '+s.formula+' / Implementation: '+(s.provider||'unavailable'),10);}const r=s.results.find(x=>x.scenarioId===sc.id),eye=s.eyes[sc.eye];
    flow(sc.eye+' / '+sc.lens+' / '+sc.role+' / '+sc.placement,11);flow('Target '+sc.target+' D',9);
    flow(Object.entries(fields).map(([k,[label,unit]])=>label+': '+(eye.fields[k].value||'not provided')+(eye.fields[k].value?' '+unit:'')).join(' / '),8);
    flow('K type: '+eye.type+' / index: '+eye.index,8);
-   if(r?.status==='research'){flow(r.constantType+': '+r.constant+' / Vertex: '+r.vertex+' mm / Predicted ELP: '+r.elp.toFixed(3)+' mm',9);flow('Continuous target IOL power: '+r.continuous.toFixed(2)+' D',11);flow('Sample IOL power (D) / Predicted refraction (D)',9);for(const x of r.candidates)flow(x.power.toFixed(2)+' / '+x.refraction.toFixed(2),9);for(const warning of r.warnings)flow(warning,8);flow('Equation source: '+r.source,7);
+   if(r?.status==='research'){flow('Result version: '+r.version,8);flow(r.constantType+': '+r.constant+' / Vertex: '+r.vertex+' mm / Predicted ELP: '+r.elp.toFixed(3)+' mm',9);flow('Continuous target IOL power: '+r.continuous.toFixed(2)+' D',11);flow('Sample IOL power (D) / Predicted refraction (D)',9);for(const x of r.candidates)flow(x.power.toFixed(2)+' / '+x.refraction.toFixed(2),9);for(const warning of r.warnings)flow(warning,8);flow('Equation source: '+r.source,7);
    }else flow('No result: '+(r?.reason||'Unavailable'),9);
    flow('Constant source / rationale: '+(sc.assumption||'Not supplied'),8);
   }

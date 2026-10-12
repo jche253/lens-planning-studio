@@ -7,10 +7,30 @@ export const constantReferences={
  'enVista MX60E':entry([['Optical biometry A-constant (suggested)','119.1'],['Applanation A-constant (suggested)','118.7']],'https://www.bauschsurgical.com/siteassets/pdf/envista-iol.pdf'),
  'SN60WF':entry([['Optical SRK/T A-constant (label reference)','119.0'],['Ultrasound SRK/T A-constant','118.7']],'https://www.info.pmda.go.jp/downfiles/md/PDF/400487/400487_21800BZY10066000_A_01_04.pdf'),
  'CNA0T0':entry([['SRK/T A-constant (manufacturer, via IOLCon)','119.1'],['Nominal A-constant (manufacturer, via IOLCon)','118.8']]),
- 'CT LUCIA 602':entry([['SRK/T A-constant (manufacturer, via IOLCon)','118.4'],['Nominal A-constant (manufacturer, via IOLCon)','117.7']]),
+ 'CT LUCIA 602':entry([['SRK/T A-constant (manufacturer, via IOLCon)','118.4'],['Nominal A-constant (manufacturer, via IOLCon)','117.7'],['Holladay 1 surgeon factor (manufacturer, via IOLCon)','1.46']]),
  'MA60AC':entry([['SRK/T A-constant (ULIB, via IOLCon)','119.2'],['Nominal A-constant (manufacturer, via IOLCon)','118.8']]),
- 'Sensar AR40e':entry([['SRK/T A-constant (ULIB, via IOLCon)','118.7']]),
- 'Sensar AR40E':entry([['SRK/T A-constant (ULIB, via IOLCon)','118.7']])
+ 'Sensar AR40e':entry([['Optical SRK/T A-constant (ULIB, manufacturer reference)','118.7'],['Optical Holladay 1 surgeon factor','1.62']],'https://www.jnjvisionpro.com/en-us/products/sensar-iol/'),
+ 'Sensar AR40E':entry([['Optical SRK/T A-constant (ULIB, manufacturer reference)','118.7'],['Optical Holladay 1 surgeon factor','1.63']],'https://www.jnjvisionpro.com/en-us/products/sensar-iol/'),
+ 'LI61AO':entry([['Optical biometry A-constant (manufacturer suggested)','118.7'],['Optical Holladay 1 surgeon factor','1.62'],['Applanation A-constant (manufacturer suggested)','118.0'],['Applanation surgeon factor','1.22']],'https://www.bauschsurgical.com/siteassets/pdf/BL_IOL_OVD_product_catalog_SRG0001USA22.pdf'),
+ 'CC60WF':entry([['A-constant used in published Barrett clinical study (not verified SRK/T)','119.1']],'https://www.tandfonline.com/doi/full/10.2147/OPTH.S491589'),
+ ...Object.fromEntries(['MTA3U0','MTA4U0','MTA5U0'].map(model=>[model,entry([['Suggested nominal A-constant (not optical SRK/T-optimized)','115.3'],['Catalog ACD constant (not Holladay surgeon factor)','3.39']],'https://www.dwcorp.ch/wp-content/uploads/2023/01/Catalogue_Vitreoretinal_Catalogue_Surgical.pdf')]))
+};
+// Additional registry references retain their own source instead of attributing
+// a registry-derived value to the manufacturer document used above.
+for(const [model,sf] of [['Akreos AO60','1.51'],['TECNIS DIB00','1.96'],['enVista MX60E','1.85']]){
+ constantReferences[model].values.push(['Holladay 1 surgeon factor (manufacturer, via IOLCon)',sf]);
+ constantReferences[model].additionalSources=['https://www.iolcon.org/printLenses.php'];
+}
+// Display-only research references. Compatibility with the implemented Castrop
+// version has not been established; these must never silently populate inputs.
+export const castropReferences={
+ 'enVista MX60E':{
+  C:0.2744,H:0.5827,R:-0.1432,
+  source:'https://www.iolcon.org/printLenses.php',checked:'2026-10-12',
+  sourceModel:'enVista: MX60 MX60E MX60PL MX60PLC EE EPE EC20E EC24E',
+  results:765,versionCompatibility:'unverified',
+  note:'Pooled enVista-family registry constants, explicitly including MX60E. Castrop version compatibility is unverified; reference only, no automatic use.'
+ }
 };
 export const alconModels=['SN60WF','CC60WF','CNA0T0'];
 export const alconGroup='SN60WF/CC60WF/CNA0T0';

@@ -16,3 +16,8 @@ Scope: standard K with index 1.3375; vertex 12 mm; unadjusted in-the-bag primary
 ## Verification and limits
 
 SRK/T independently reproduces the manual p157 examples: K45, target -2, A116.5; AL21.99 ->23.87 D and AL22 ->23.84 D at published precision. Both formulas are cross-checked with a separately expressed optical vergence transfer, forward/inverse consistency, monotonic refraction, short/long-eye branches and invalid inputs. These are numerical software checks, NOT clinical validation. Holladay 1 lacks an independent device-result regression dataset. A broad external numerical dataset, constants for exact lens/biometer combinations and clinical review are still required before clinical use. The saved real-patient fixtures remain local OCR/planning tests, not formula validation evidence.
+
+
+## Castrop addition
+
+The versioned 2024 published-equation research engine is documented in [CASTROP.md](CASTROP.md). Its manual C/H/R and measurement assumptions are separate from the earlier thin-lens engines. No clinical validation or current IOLCon equivalence is claimed.

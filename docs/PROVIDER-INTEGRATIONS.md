@@ -20,3 +20,8 @@ The local SRK/T and Holladay 1 implementations are unchanged. External formula s
 - Barrett Universal II, Kane, EVO 2.0, Hill-RBF 3.0 and Hoffer QST: no supported numerical integration established; links only.
 
 A visible status table now appears in Review and Plan. These notes describe app capabilities, not provider website outages. The request to implement additional permissible engines remains limited by unavailable verified integration access/model artifacts; no additional numerical engine is claimed in this update.
+
+
+## PEARL-DGS code audit (12 October 2026)
+
+The MIT toolbox contains optics and training code, but no fitted prediction model or lens geometry assets. PEARL-DGS remains external-only. See [CASTROP.md](CASTROP.md) for the audited commit and missing components. Castrop is now an independent local 2024 research profile, not a provider API integration.

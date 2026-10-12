@@ -1,6 +1,7 @@
 const sources={zeiss:'https://www.zeiss.com/meditec/en/products/iols/monofocal-iols/ct-lucia-family-us/ct-lucia-602-us-only.html',ao:'https://www.bauschsurgical.com/siteassets/pdf/akreos-ao-iol.pdf',sensar:'https://www.jnjvisionpro.com/en-us/products/sensar-iol/',clareon:'https://www.accessdata.fda.gov/cdrh_docs/pdf19/P190018C.pdf'};
 const range=(min,max,step)=>Array.from({length:Math.round((max-min)/step)+1},(_,i)=>min+i*step);
 export const specs={
+ 'LI61AO':{design:'Three-piece silicone / PMMA haptics',optic:'Aspheric',length:13,powers:[...range(0,4,1),...range(5,30,.5),...range(31,34,1)],placement:'In the capsular bag',source:'https://www.bauschsurgical.com/siteassets/pdf/BL_IOL_OVD_product_catalog_SRG0001USA22.pdf'},
  'CT LUCIA 602':{design:'Three-piece hydrophobic acrylic / PVDF haptics',optic:'Aspheric',length:13,powers:range(4,34,.5),placement:'In the capsular bag',source:sources.zeiss},
  'Akreos AO60':{design:'One-piece hydrophilic acrylic / four haptics',optic:'Aspheric biconvex',powers:[...range(0,9,1),...range(10,30,.5)],placement:'In the capsular bag',source:sources.ao},
  'Sensar AR40e':{design:'Three-piece hydrophobic acrylic / PMMA haptics',optic:'Biconvex',powers:range(6,30,.5),placement:'In the capsular bag',source:sources.sensar},
