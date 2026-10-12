@@ -11,3 +11,5 @@
 .patient-origin{display:block;font-size:10px;color:#607b86;min-height:15px;margin-top:5px}
 
 .review-lenses{margin-top:24px;padding:20px;background:#f2f8f9;border:1px solid #d8e7eb;border-radius:12px}.review-lenses h3{margin:0 0 8px}.review-lenses p{font-size:12px;line-height:1.6}.review-lens-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.review-lens-grid select{width:100%;min-width:0}@media(max-width:600px){.review-lens-grid{grid-template-columns:1fr}}
+
+.lens-constant-panel{margin-top:14px;font-size:12px;line-height:1.6}.lens-constant-panel summary{font-weight:600}.lens-constant-panel dt{color:#607b86}.lens-constant-panel dd{margin:0 0 8px;font-weight:600}.lens-constant-panel .field{margin-top:12px}.review-lens-grid>div{min-width:0}
