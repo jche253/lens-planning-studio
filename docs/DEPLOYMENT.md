@@ -11,7 +11,7 @@ The source repository is private: https://github.com/jche253/lens-planning-studi
 5. Save the exact commit/archive as a Sites version, deploy that version, and record terminal status and version ID in release notes.
 6. Verify the public audience, security headers and app availability. Source `_headers` alone does not prove platform enforcement.
 
-No runtime environment secrets are required. `.env.example` describes the optional local-only audit input.
+No runtime environment secrets are required. `.env.example` describes the optional local-only audit input. pnpm 11 uses `allowBuilds` to authorize only esbuild's install script; core-js and Tesseract postinstall scripts are explicitly disabled. The initial Sites host did not apply `_headers`; meta CSP/no-referrer are active fallbacks. Response-only framing, no-sniff and Permissions-Policy controls remain a clinical-release hosting dependency.
 
 ## Recovery
 
