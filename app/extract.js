@@ -1,9 +1,10 @@
 import {fields} from './model.js';
+import {extractIdentity} from './identity.js';
 const aliases={al:'(?:axial\\s+length|AL|AXL)',k1:'K1',k2:'K2',axis1:'(?:K1\\s+axis|axis\\s*1)',axis2:'(?:K2\\s+axis|axis\\s*2)',acd:'(?:optical\\s+ACD|ACD|anterior\\s+chamber\\s+depth)',lt:'(?:lens\\s+thickness|LT)',wtw:'(?:white[ -]to[ -]white|WTW)'};
 export function extractText(text,source={}){
  text=text.replace(/\uFFFD/g,' ');
  const result={classification:/IOL\s*Power|predicted\s*refraction/i.test(text)?'Calculation-results screen':/calculator|lens factor|A constant/i.test(text)?'Calculator input screen':/biometry|keratometry|axial length|\bAL\b/i.test(text)?'Raw biometry/device report':'Unsupported or unclear image',items:[],warnings:[],identity:{}};
- for(const [k,re]of Object.entries({name:/(?:patient\s*(?:last\s*)?name|surname)\s*[:=]\s*(.+)/i,id:/(?:patient\s*ID)\s*[:=]\s*(.+)/i,date:/(?:exam(?:ination)?\s*date)\s*[:=]\s*(\d{4}-\d{2}-\d{2})/i})) {const m=text.match(re);if(m)result.identity[k]=m[1].trim();}
+ const person=extractIdentity(text,source);result.identity=person.identity;result.identityProvenance=person.provenance;result.warnings.push(...person.warnings);
  if(/poor|warning|unreliable|low quality|error|multiple readings|average/i.test(text))result.warnings.push('Quality warning or multiple/average readings detected. Review the original source before merging.');
  let eye=null;for(const line of text.split(/[\r\n]+/)){const eyes=[...line.matchAll(/\b(OD|OS|right eye|left eye)\b/gi)].map(x=>/OD|right/i.test(x[0])?'OD':'OS');if(new Set(eyes).size>1){eye=null;result.warnings.push('Bilateral column layout requires manual resolution; column position is not laterality.');continue;}if(eyes.length)eye=eyes[0];if(!eye)continue;
  for(const [key,label]of Object.entries(aliases)){const re=new RegExp('(?:^|[\\s,;])'+label+'\\s*[:=]?\\s*([+-]?\\d+(?:[.,]\\d+)?)\\s*(mm|D|degrees|°)?(?=$|[\\s,;])','ig');for(const m of line.matchAll(re)){if(m[1].includes(',')){result.warnings.push(`${eye} ${key}: ambiguous decimal separator`);continue;}const expected=fields[key][1];if(!m[2]||!(m[2].toLowerCase()===expected.toLowerCase()||expected==='°'&&m[2]==='degrees')){result.warnings.push(`${eye} ${key}: missing or incompatible units; enter manually`);continue;}result.items.push({eye,key,value:m[1],source:{...source,originalLine:line},method:'extracted'});}}

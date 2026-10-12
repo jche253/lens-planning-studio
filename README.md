@@ -32,3 +32,5 @@ See [architecture](docs/ARCHITECTURE.md), [clinical sources](docs/CLINICAL-SOURC
 ## Release gates
 
 The public URL is a demo. Repository privacy does not make browser code secret. No patient files, vaults, source screenshots or generated patient reports may be committed. No API key or restricted engine is embedded. Licensed Barrett access, device validation, clinical validation and security/compliance assessment remain external dependencies.
+
+Imports automatically fill labeled patient last name, patient ID and surgeon fields when unambiguous. All remain editable; conflicting details are shown for resolution. Both eye plans are created by default, with no per-eye confirmation step.

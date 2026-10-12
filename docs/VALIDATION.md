@@ -6,11 +6,11 @@ Camera/optional-field update: 16 unit checks pass, including a snapshot with bla
 
 ## Passed checks
 
-- Shared-model unit checks: explicit laterality and units; blank preservation; missing laterality; bilateral ambiguity; repeated readings; TK withholding; decimal ambiguity; manual conflicts; dictated correction; confirmation gating; exact adapter payload; stale results; plausibility flags.
+- Shared-model unit checks: explicit laterality and units; blank preservation; missing laterality; bilateral ambiguity; repeated readings; TK withholding; decimal ambiguity; manual conflicts; dictated correction; required-input validation; exact adapter payload; stale results; plausibility flags.
 - Vault cryptography: encrypted round trip, wrong passphrase rejection and ciphertext tamper rejection.
 - Rule-of-9s boundaries: 0, 9, 9.5, 18, 18.5, 27, 27.5 D; between-grid/negative/inventory rejection; refraction stays unavailable.
-- ACIOL sizing: confirmation gating, between-size options and out-of-range handling; no automatic rounding.
-- Browser acceptance: local synthetic PNG upload → OCR → correct OD/OS form values → confirmation → adapter request. This tests the shared pipeline, not real biometer generalization.
+- ACIOL sizing: required-input validation, between-size options and out-of-range handling; no automatic rounding.
+- Browser acceptance: local synthetic PNG upload → OCR → correct OD/OS form values → direct bilateral planning → adapter request. This tests the shared pipeline, not real biometer generalization.
 - Reference input PDF: all six supplied AL/K measurements match; six optional ACD/LT/WTW values remain blank. `reference-audit.json` records expected and actual values without patient identifiers.
 - Desktop and 360 px mobile visual inspection; no page-level horizontal overflow; switching eye preserves values.
 - Both reference demonstration PDF exports visually inspected: Barrett-style is one page; Modern has a comparison summary followed by a detailed page. All seven recorded powers/refractions are monochrome and unclipped.
