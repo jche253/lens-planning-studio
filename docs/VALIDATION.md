@@ -38,3 +38,5 @@ Intentional differences: a prominent recorded-demo label replaces a formula titl
 - Independent security/key-management review, formal accessibility conformance audit, deployment compliance assessment and clinical usability validation.
 
 Clinical controls must remain disabled until these dependencies and required assessments are completed. Encryption and local processing do not independently establish HIPAA compliance.
+
+Single-source update: added 2 unit checks for spatial laterality, standard K versus TK, and invalid OCR withholding. Browser replacement test covers prior identity/measurement clearing, automatic import, a replacement while OCR is in progress, supplied bilateral image values, and a scanned PDF. The user's image is held only in ignored temporary storage; run the optional fixture checks via BIOMETRY_IMAGE.
