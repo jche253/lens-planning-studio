@@ -11,3 +11,12 @@ All six requested alternatives are selectable: Kane, EVO 2.0, Cooke K6, Hill-RBF
 - ESCRS: https://iolcalculator.escrs.org/about describes scraping/API integration with its providers. This does not itself supply a public API for our app. ESCRS is linked as a separate comparison workflow.
 
 The local SRK/T and Holladay 1 implementations are unchanged. External formula status stays unavailable in calculation snapshots and PDF reports. Direct integration for the requested alternatives is still incomplete.
+
+## Calculation availability note — rechecked 2026-10-12
+
+- SRK/T and Holladay 1: functioning local numerical implementations; research-only, not clinically validated.
+- Cooke K6: public preoperative API exists, but HTTP 429 persists on recheck. No working connection is enabled.
+- PEARL-DGS: MIT research toolbox is available, but a deployable trained production model/current-calculator equivalence has not been verified.
+- Barrett Universal II, Kane, EVO 2.0, Hill-RBF 3.0 and Hoffer QST: no supported numerical integration established; links only.
+
+A visible status table now appears in Review and Plan. These notes describe app capabilities, not provider website outages. The request to implement additional permissible engines remains limited by unavailable verified integration access/model artifacts; no additional numerical engine is claimed in this update.
