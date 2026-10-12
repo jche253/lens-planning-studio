@@ -17,7 +17,7 @@ export function extractBiometricLayout(columns,source={}){
    const match=line?.match(/@\s*(\d{1,3})\s*[°"']?/);
    if(match&&Number(match[1])<=180)items.push({eye,key,value:match[1],method:'extracted',source:{...source,adapter:'Bilateral standard K axis',originalLine:line,header:column.header}});
   }
-  if(/\([!1lI]\)|\*/.test(text.split('\n').filter(l=>/^(AL|LT|ACD|K1|K2|WTW)\b/.test(l)).join('\n'))){warnings.push(`${eye}: source marks a measurement as borderline or manually edited; review the original.`);observations.push({eye,label:'Source quality flag',value:'Measurement marked borderline or manually edited; review the original source.'});}
+  if(column.layout!=='lenstar' && /\([!1lI]\)|\*/.test(text.split('\n').filter(l=>/^(AL|LT|ACD|K1|K2|WTW)\b/.test(l)).join('\n'))){warnings.push(`${eye}: source marks a measurement as borderline or manually edited; review the original.`);observations.push({eye,label:'Source quality flag',value:'Measurement marked borderline or manually edited; review the original source.'});}
  }
  warnings.push('Standard K1/K2 used; adjacent TK values are kept separate.');
  return {items,warnings,observations};
