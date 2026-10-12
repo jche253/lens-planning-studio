@@ -1,6 +1,7 @@
+import {providers} from './formula-providers.js';
 // Published thin-lens equations; research implementation, not clinically validated.
 // NIDEK US-4000 operator manual pp.158,161–162. See docs/FORMULAS.md.
-export const formulaNames=['Barrett Universal II','SRK/T','Holladay 1'];
+export const formulaNames=['Barrett Universal II','SRK/T','Holladay 1',...Object.keys(providers).filter(n=>n!=='Barrett Universal II')];
 export const formulaVersion='published-vergence/0.1.0';
 export const barrettURL='https://calc.apacrs.org/barrett_universal2105/';
 export const equationSource='https://www.vho.be/media/f5/32/d4/1720024519/66857dc4cb013-Handleiding_US-4000_-_ENG.pdf.pdf';
@@ -29,6 +30,7 @@ export function evaluateScenario(request,scenario){
  const base={scenarioId:scenario.id,eye:scenario.eye,lens:scenario.lens,formula:request.formula,version:formulaVersion,status:'blocked'};
  try{
   if(request.formula==='Barrett Universal II')throw Error('Barrett integration unavailable. Use the official calculator; no fallback formula is substituted.');
+  if(providers[request.formula])throw Error(`${request.formula}: external calculator only. No numerical integration or fallback is active. ${providers[request.formula].note}`);
   const eye=request.eyes[scenario.eye];
   if(scenario.placement!=='In the capsular bag')throw Error('Local formulas currently support in-the-bag scenarios only');
   if(Number(scenario.adjustment)!==0)throw Error('Clear the manual power adjustment for an unadjusted formula calculation');
@@ -42,4 +44,4 @@ export function evaluateScenario(request,scenario){
   return {...base,status:'research',constant:Number(constant),constantType:request.formula==='Holladay 1'?'Surgeon factor':'A-constant',continuous,elp:model.elp,candidates,warnings:[...model.warnings,'Unvalidated research calculation. Candidate grid is illustrative, not verified lens inventory.'],vertex:12,source:equationSource};
  }catch(error){return {...base,reason:error.message};}
 }
-export function handoffText(c){return ['Barrett Universal II — manual entry summary (no identifiers)',...c.scenarios.filter(s=>c.eyes[s.eye]?.enabled).map(s=>{const e=c.eyes[s.eye];return `${s.eye}: ${s.lens}; ${s.placement}; target ${s.target} D; A-constant ${s.constant||'not entered'}; K index ${e.index}; ${['al','k1','k2','acd','lt','wtw'].map(k=>`${k.toUpperCase()} ${e.fields[k].value||'not provided'}`).join('; ')}`;})].join('\n');}
+export function handoffText(c){return [`${c.formula||'Barrett Universal II'} — manual entry summary (no identifiers)`, 'Verify the provider’s required fields, constant type and model. Missing values are not zero. ACD is in mm; confirm epithelium-to-lens definition. AL/ACD/LT/WTW in mm; K in D; targets in D.',...c.scenarios.filter(s=>c.eyes[s.eye]?.enabled).map(s=>{const e=c.eyes[s.eye];return `${s.eye}: ${s.lens}; ${s.placement}; target ${s.target} D; A-constant ${s.constant||'not entered'}; K type ${e.type}; K index ${e.index}; ACD definition ${e.acdDefinition}; ${['al','k1','k2','acd','lt','wtw'].map(k=>`${k.toUpperCase()} ${e.fields[k].value||'not provided'}`).join('; ')}`;})].join('\n');}
