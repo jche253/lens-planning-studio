@@ -23,7 +23,7 @@ for(const fixture of cases){
  await page.getByRole('button',{name:'Plan both eyes'}).click();assert.deepEqual(await page.locator('.scenario h3').allTextContents(),[fixture.lens,fixture.lens]);
  for(const target of await page.locator('[data-key="target"]').all()){await target.fill(fixture.target);await target.blur();}
  assert.deepEqual(await page.locator('[data-key="placement"]').evaluateAll(els=>els.map(e=>e.value)),['In the capsular bag','In the capsular bag']);
- await page.getByRole('button',{name:'Check calculation readiness'}).click();await page.getByText('Candidate powers unavailable').first().waitFor();
+ await page.locator('[data-action="calculate"]').click();await page.getByText(/Barrett integration unavailable/).first().waitFor();
  record.calculation='Unavailable: no authorized clinical engine; no power/refraction generated';
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download PDF'}).click();await(await download).saveAs(`output/patient-tests/${fixture.slug}-planning.pdf`);
  audit.push(record);

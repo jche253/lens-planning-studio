@@ -1,5 +1,7 @@
 # Validation and release status
 
+Current formula update (2026-10-12): SRK/T and Holladay 1 now provide explicitly unvalidated local research results; Barrett remains the default external handoff. See [FORMULAS.md](FORMULAS.md) for source equations, scope and validation gaps. This supersedes older statements that all numerical engines are absent. 31 unit checks plus bilateral formula/PDF/mobile browser checks pass.
+
 2026-10-12. **Demonstration release; no clinical calculations validated.**
 
 Camera/optional-field update: 16 unit checks pass, including a snapshot with blank K axes, WTW and lens thickness and no examination date in PDF output. Simulated-camera browser checks pass for capture, retake, camera-track shutdown, no audio, OCR handoff, permission denial and the phone-capture file input at 360 px. Actual webcam/phone hardware has not been tested in this environment. Examination date is removed from the case form, report preview, PDFs and vault list; historical source metadata remains backward compatible.

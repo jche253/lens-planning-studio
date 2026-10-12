@@ -1,5 +1,7 @@
 # Architecture and data flow
 
+Current formula update (2026-10-12): SRK/T and Holladay 1 now provide explicitly unvalidated local research results; Barrett remains the default external handoff. See [FORMULAS.md](FORMULAS.md) for source equations, scope and validation gaps. This supersedes older statements that all numerical engines are absent. 31 unit checks plus bilateral formula/PDF/mobile browser checks pass.
+
 Version 0.1 is a demonstration, not a clinically released calculator.
 
 The Vite application builds to static files. There is no application API, case database, remote OCR endpoint, analytics, or cloud vault. Browser-delivered code is inspectable even though the GitHub source repository is private.

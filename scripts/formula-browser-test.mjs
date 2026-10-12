@@ -1,0 +1,12 @@
+import {chromium,devices} from 'playwright';import assert from 'node:assert/strict';import fs from 'node:fs/promises';
+await fs.mkdir('tmp/formula-checks',{recursive:true});const b=await chromium.launch({channel:'msedge'});const p=await b.newPage({viewport:{width:1440,height:1100}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
+await p.goto(process.env.TEST_URL||'http://127.0.0.1:5173');assert.equal(await p.locator('[data-formula]').inputValue(),'Barrett Universal II');await p.locator('[data-action="sample"]').click();
+await p.locator('[data-formula]').selectOption('SRK/T');
+for(let i=0;i<2;i++){await p.locator('.lens-constant-panel').nth(i).evaluate(el=>el.open=true);await p.locator('[data-key="constant"]').nth(i).fill('119.3');await p.locator('[data-key="constant"]').nth(i).blur();}
+await p.locator('.panel-bottom [data-action="Plan"]').click();await p.locator('[data-action="calculate"]').click();assert.equal(await p.locator('.formula-result').count(),2);await p.screenshot({path:'tmp/formula-checks/srkt.png',fullPage:true});
+const download=p.waitForEvent('download');await p.locator('[data-action="pdf"]').click();await(await download).saveAs('tmp/formula-checks/research.pdf');
+await p.locator('nav [data-action="Plan"]').click();await p.locator('[data-formula]').selectOption('Holladay 1');
+for(let i=0;i<2;i++){await p.locator('.scenario details').nth(i).evaluate(el=>el.open=true);await p.locator('[data-key="surgeonFactor"]').nth(i).fill('1.5');await p.locator('[data-key="surgeonFactor"]').nth(i).blur();}
+await p.locator('[data-action="calculate"]').click();assert.equal(await p.locator('.formula-result').count(),2);assert.match(await p.locator('#report-paper').textContent(),/Holladay 1/);
+await p.locator('nav [data-action="Plan"]').click();await p.locator('[data-formula]').selectOption('Barrett Universal II');await p.locator('[data-action="calculate"]').click();assert.equal(await p.locator('.formula-result').count(),0);assert.match(await p.locator('#report-paper').textContent(),/No fallback|no fallback/);
+const mobile=await b.newPage({...devices['iPhone 13']});await mobile.goto(process.env.TEST_URL||'http://127.0.0.1:5173');await mobile.locator('[data-formula]').scrollIntoViewIfNeeded();await mobile.screenshot({path:'tmp/formula-checks/mobile.png'});assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);await b.close();console.log('PASS: default Barrett, bilateral SRK/T and Holladay 1, PDF download, no fallback, mobile width');
