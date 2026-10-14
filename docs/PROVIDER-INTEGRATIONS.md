@@ -1,5 +1,7 @@
 # External formula investigation — 2026-10-12
 
+Update 13 October 2026: Barrett now has an optional internal-use Edge/Chrome autofill extension. It transfers one scenario's inputs to a fresh official form and leaves review and Calculate to the user. It is not a numerical engine or result import. See [setup and validation](BARRETT-AUTOFILL.md). The investigation below records the earlier integration status.
+
 All six requested alternatives are selectable: Kane, EVO 2.0, Cooke K6, Hill-RBF 3.0, Hoffer QST and PEARL-DGS. Barrett remains default. This release provides external handoffs, not six numerical engine integrations. Links, provider-specific guidance, preview/copy/download of identifier-free measurement summaries and an ESCRS comparison link are available. Missing inputs remain explicitly missing. No data is submitted automatically and no returned powers are invented or substituted.
 
 - K6 v2024.01 publishes a preoperative API intended for other IOL calculators: https://cookeformula.com/api/v1/k6/v2024.01/preop . The current documentation's example does not use an API key, unlike the deprecated v2021.03 API. A single synthetic example POST received HTTP 429; no repeated calls or production connection was enabled. Next steps: establish service availability/access, confirm CORS or supported server hosting, implement exact lens-family/inventory and biometer mappings, enforce additional biometry requirements, and independently validate returned data. This is the strongest identified direct-integration lead.
