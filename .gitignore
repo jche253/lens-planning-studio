@@ -8,3 +8,6 @@ output/
 .env.local
 *.tar.gz
 .sites-local/
+
+extension/barrett/ui/
+extension/barrett/ocr/

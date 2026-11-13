@@ -34,3 +34,11 @@ export const castropReferences={
 };
 export const alconModels=['SN60WF','CC60WF','CNA0T0'];
 export const alconGroup='SN60WF/CC60WF/CNA0T0';
+
+// A displayed starting reference is selectable, never silently treated as a
+// personalized Barrett constant. Exclude nominal-only and study-only entries.
+export function opticalConstantReference(model){
+ const ref=constantReferences[model];
+ const value=ref?.values.find(([label])=>/optical|SRK\/T/i.test(label)&&/A-constant/i.test(label)&&!/ultrasound|nominal|not verified/i.test(label));
+ return value?{value:value[1],label:value[0],source:ref.source,checked:ref.checked}:null;
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sample} from '../app/model.js';
-import {autofillPayload} from '../app/barrett-autofill.js';
+import {autofillPayload,bilateralPayload} from '../app/barrett-autofill.js';
 import {validatePayload,allowedApp} from '../extension/barrett/protocol.js';
 function ready(){const c=sample();for(const e of Object.values(c.eyes))e.acdDefinition='Epithelium to anterior lens';for(const s of c.scenarios)s.constant='119.1';return c;}
 test('autofill carries only the selected scenario, preserves blank and zero, strips identifiers',()=>{
@@ -10,7 +10,7 @@ test('autofill carries only the selected scenario, preserves blank and zero, str
  assert.ok(!('patient' in validatePayload({...p,patient:'SECRET'})));
 });
 test('unsupported or ambiguous measurement/placement/history inputs are blocked',()=>{
- for(const mutate of [c=>c.eyes.OD.acdDefinition='Unknown',c=>c.eyes.OD.type='Total keratometry',c=>c.scenarios[0].placement='Sulcus without optic capture',c=>c.scenarios[0].constant='',c=>c.eyes.OD.fields.al.value='39',c=>c.scenarios[0].target='-11',c=>c.patient.history='LASIK',c=>c.eyes.OD.enabled=false,c=>c.scenarios[0].adjustment='1']){const c=ready();mutate(c);assert.throws(()=>autofillPayload(c,c.scenarios[0].id));}
+ for(const mutate of [c=>c.eyes.OD.acdDefinition='Unknown',c=>c.eyes.OD.type='Total keratometry',c=>c.scenarios[0].placement='Sulcus without optic capture',c=>c.eyes.OD.fields.al.value='39',c=>c.scenarios[0].target='-11',c=>c.patient.history='LASIK',c=>c.eyes.OD.enabled=false,c=>c.scenarios[0].adjustment='1']){const c=ready();mutate(c);assert.throws(()=>autofillPayload(c,c.scenarios[0].id));}
  const c=ready();c.eyes.OD.fields.acd.value='';c.eyes.OD.acdDefinition='Unknown';assert.equal(autofillPayload(c,c.scenarios[0].id).acd,'');
 });
 test('extension restricts requests to exact local origins and validates numeric inputs again',()=>{
@@ -19,4 +19,23 @@ test('extension restricts requests to exact local origins and validates numeric 
  const c=ready(),p=autofillPayload(c,c.scenarios[0].id);
  for(const value of ['',' ','NaN','Infinity','119<script>'])assert.throws(()=>validatePayload({...p,constant:value}));
  assert.throws(()=>validatePayload({...p,eye:'OU'}));assert.throws(()=>validatePayload({...p,k1:'50',k2:'40'}));
+});
+
+test('stored optical default, overrides and bilateral shared settings',()=>{
+ const c=ready();for(const s of c.scenarios)s.constant='';
+ const p=bilateralPayload(c);assert.equal(p.eyes[0].constant,'119.3');assert.equal(p.eyes[1].al,'24.08');
+ c.scenarios[0].constant='119.1';assert.equal(autofillPayload(c,c.scenarios[0].id).constant,'119.1');assert.throws(()=>bilateralPayload(c),/shares/);
+ c.scenarios[1].constant='119.1';assert.equal(bilateralPayload(c).eye,'OU');
+ c.eyes.OS.index='1.332';assert.throws(()=>bilateralPayload(c),/shares/);
+ c.eyes.OS.index='1.3375';c.eyes.OS.enabled=false;assert.throws(()=>bilateralPayload(c),/OS/);
+ c.eyes.OS.enabled=true;c.scenarios[0].constant='';c.scenarios[0].lens='Unknown';assert.throws(()=>autofillPayload(c,c.scenarios[0].id));
+});
+
+test('lens-status notes do not block or modify reviewed OD, OS or OU values',()=>{
+ for(const status of ['Aphakic','Pseudophakic']){
+  const c=ready();c.sourceObservations=[{eye:'OS',value:status}];c.eyes.OS.fields.acd.value='';c.eyes.OS.fields.lt.value='';
+  const od=autofillPayload(c,c.scenarios[0].id),os=autofillPayload(c,c.scenarios[1].id);
+  assert.equal(od.al,'24.12');assert.equal(os.al,'24.08');assert.equal(os.acd,'');assert.equal(os.lt,'');
+  assert.deepEqual(bilateralPayload(c).eyes,[od,os]);assert.equal(c.sourceObservations[0].value,status);
+ }
 });

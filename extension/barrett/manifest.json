@@ -1,13 +1,34 @@
 {
   "manifest_version": 3,
-  "name": "Lens Planning — Barrett Autofill",
-  "version": "0.1.0",
-  "description": "User-triggered input transfer for internal use. Never clicks Calculate or reads results.",
-  "permissions": ["scripting"],
-  "host_permissions": ["https://calc.apacrs.org/*"],
-  "background": {"service_worker": "background.js", "type": "module"},
-  "content_scripts": [{
-    "matches": ["http://127.0.0.1/*", "http://localhost/*"],
-    "js": ["bridge.js"], "run_at": "document_start"
-  }]
+  "name": "Lens Planning - Barrett Autofill",
+  "version": "0.6.0",
+  "description": "User-triggered input transfer for internal use. Fills inputs, calculates and opens Universal Formula when requested. Does not import results.",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://calc.apacrs.org/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Import biometry screenshot"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'; img-src 'self' blob: data:; worker-src 'self';"
+  }
 }

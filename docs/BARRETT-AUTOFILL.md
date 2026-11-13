@@ -12,16 +12,16 @@ Microsoft's installation instructions: https://learn.microsoft.com/en-us/microso
 
 Review the source and measurements in Case workspace. Select Barrett Universal II. If ACD is supplied, set its definition under **Measurement definitions** to **Epithelium to anterior lens** only when that matches your measurement. In **Lens planning**, enter the exact lens's verified Barrett A-constant and target. Click **Autofill official Barrett · OD/OS** in that scenario.
 
-The extension opens a fresh official tab and fills that one eye. The official form has one shared constant, so each scenario gets its own tab. The other eye's biometric fields remain blank; its default target is zero. Optional missing measurements stay blank. The provider's required Patient Name field receives `REVIEW OD` or `REVIEW OS`, not a patient identifier. Patient ID and doctor name remain blank.
+The extension opens a fresh official tab and fills that one eye. The official form has one shared constant, so each scenario gets its own tab. The other eye's biometric fields remain blank; its default target is zero. Optional missing measurements stay blank. Patient Name, Patient ID and doctor name remain blank. If the provider requires a name to calculate, enter it on the official form.
 
-Review the banner, every input, eye, exact lens, K index, and constant. **Personal Constant** is selected; the exact app lens is shown in the review banner, not inferred from the site's model list. Selecting a provider model yourself may replace your constant. Click **Calculate** yourself when satisfied. Save/print the provider's result yourself. Results are not read or imported by the extension.
+Review every input, eye, exact lens, K index, and constant. **Personal Constant** is selected; the exact app lens is shown in the importer, not inferred from the site's model list. Selecting a provider model yourself may replace your constant. Click **Calculate** yourself when satisfied. Save/print the provider's result yourself. Results are not read or imported by the extension.
 
 The official tab contains a snapshot: later app edits, a new case, or locking the vault do not update or close the official tab. Close old tabs and click Autofill again for changed inputs. Measurements on that site are outside the app's vault.
 
 ## Supported scope and failure behavior
 
 - Standard K with index 1.3375 or 1.332, unadjusted in-the-bag scenarios, explicit A-constant 112–125. Lens factors are not inferred or converted.
-- Provider field ranges are checked before transfer. Unsupported placement, TK, ambiguous supplied ACD definition, flagged aphakic/pseudophakic eyes, and prior corneal refractive surgery history are blocked.
+- Provider field ranges are checked before transfer. Unsupported placement, TK, ambiguous supplied ACD definition, and prior corneal refractive surgery history are blocked.
 - Missing extension gives setup guidance. A changed form, prefilled input, website verification screen, or timeout gives an error. No automated challenge solving or terms acceptance occurs. Finish any site-required steps yourself and retry; do not assume an error means all inputs arrived.
 - The entire form's expected controls are checked before any write. No Calculate click, submit, synthetic change event, result scraping, or numerical engine is implemented.
 
@@ -38,3 +38,23 @@ Internal use is the user's stated scope. This implementation does not establish 
 The visible official form field identifiers, radio values and Personal Constant option were inspected on 13 October 2026. Unit tests cover payload allowlisting, selected scenarios, required ranges, and unsupported inputs. Browser tests cover OD/OS mapping, missing optional values, no submit/change events, prefilled-form rejection, changed-form rejection, worker request restrictions and the real extension/app flow against a synthetic form fixture. No live calculation was submitted. Clinical validation remains outstanding.
 
 Run `node --test tests/*.test.js`, `node scripts/barrett-autofill-browser-test.mjs` (local app on port 5180, Edge installed), and `node node_modules/vite/bin/vite.js build` using Node 22+.
+
+
+## Review screen: OD, OS and OU (extension 0.2.0)
+After an update, reload Lens Planning � Barrett Autofill at `chrome://extensions` and refresh the local app. The Review screen provides OD, OS and OU buttons. OU fills both primary eye scenarios in one fresh official form; both eyes must use the same exact lens, A-constant and K index because the provider shares these settings. Otherwise use separate OD and OS buttons.
+
+When the manual constant is empty, autofill uses the exact-model stored optical reference displayed beside the lens. A manual override takes precedence. Models without a suitable stored optical reference still require a constant. This is a starting reference, not a personalized constant. Confirm its suitability and the ACD definition. The helper does not click Calculate or import results.
+
+
+## Automatic calculation (extension 0.3.0)
+The app action now explicitly requests fill, Calculate and Universal Formula. Reload the extension and refresh the app after saving any unsaved case. The extension verifies all transferred fields, clicks Calculate once, waits for the provider's View Formula state, then opens Universal Formula. It does not retry calculation or import results. On timeout, inspect the official tab for validation errors. The lower-level fill-only mode remains available for tests.
+
+
+## Standalone screenshot importer (extension 0.4.0)
+No Lens app or local server is required. Build the packaged importer with `npm run build:extension` (Node 22+; run `npm run assets` first if local OCR assets are missing). Reload the existing unpacked extension from `extension/barrett` in Chrome's Extensions page. No additional host or clipboard permission is requested.
+
+Click the extension toolbar icon to open its import tab. Choose a PNG/JPEG/WebP screenshot, drop it onto the import area, or paste it with Ctrl+V. Compare the editable fields with the image, select exact lenses and constants. Choose **Prefill Barrett - OD**, **OS** or **OU**. This standalone workflow leaves Calculate untouched. OU shares a lens, constant and K index; use separate eyes when they differ.
+
+OCR code and language data are packaged locally. Screenshots and case fields stay in tab memory, and Clear case removes them. Physician name, patient last name and ID are extracted locally when clearly labeled, or can be entered manually. They transfer only when the standalone importer's Include checkbox is selected; it resets on each new image. Compare additional lenses opens a separate named tab per lens with its own constant and the same selected eye(s). Extracted lens status is a review note and does not block transfer. Refractive-surgery indicators retain the existing validation restrictions. You can prefill directly after editing. Closing the tab discards the case; there is no vault or automatic result import in this window.
+
+Rebuild after changing importer code or shared OCR modules. Generated `ui/` and `ocr/` folders are excluded from Git but must exist in the installed folder. Verify with `node scripts/standalone-extension-test.mjs`, which uses synthetic image OCR and a simulated provider form, not live clinical calculation.

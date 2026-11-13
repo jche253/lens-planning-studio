@@ -1,7 +1,8 @@
 // Self-contained because Chrome serializes this function into an isolated world.
-// No event dispatch, form submission, clicks, fetches, result reading, or provider code calls.
-export function fillOfficialForm(p){
+// Optional Calculate is enabled only by the explicit app request.
+export function fillOfficialForm(p,calculate=false,identity={},labelTab=false){
  if(location.origin!=='https://calc.apacrs.org'||!/^\/barrett_universal2105\/(?:Default\.aspx)?$/i.test(location.pathname))throw Error('Not the official Barrett Universal II form');
+ const eyes=p.eye==='OU'?p.eyes:[p],shared=eyes[0];
  const fields={al:'Axlength',k1:'MeasuredK1',k2:'MeasuredK2',acd:'OpticalACD',target:'Refraction',lt:'LensThickness',wtw:'WTW'};
  const get=id=>{const all=document.querySelectorAll(`[id="MainContent_${id}"]`);if(all.length!==1)throw Error('Official form changed or is not ready. No autofill performed.');return all[0];};
  const elements={};
@@ -13,19 +14,35 @@ export function fillOfficialForm(p){
  // Never overwrite a clinician's edits or a previously populated form.
  for(const [key,el] of Object.entries(elements)){if(el.value!==''&&!(key.startsWith('Refraction')&&el.value==='0'))throw Error('This form already contains data. Open a fresh form from the app.');}
  const values=Object.fromEntries(Object.keys(elements).map(key=>[key,key.startsWith('Refraction')?'0':'']));
- values.PatientName=`REVIEW ${p.eye}`; // Required provider field; deliberately not patient identity.
- values.Aconstant=p.constant;
- for(const [key,base] of Object.entries(fields))values[base+(p.eye==='OS'?'0':'')]=p[key];
+ values.DoctorName=identity.surgeon||'';values.PatientName=identity.name||'';values.PatientNo=identity.id||'';
+ values.Aconstant=shared.constant;
+ for(const eye of eyes)for(const [key,base] of Object.entries(fields))values[base+(eye.eye==='OS'?'0':'')]=eye[key];
  model.value='Personal Constant';
- index0.checked=p.index==='1.3375';index1.checked=p.index==='1.332';
+ index0.checked=shared.index==='1.3375';index1.checked=shared.index==='1.332';
  for(const [key,value] of Object.entries(values))elements[key].value=value;
- if(Object.entries(values).some(([key,value])=>elements[key].value!==value)||model.value!=='Personal Constant'||index0.checked!==(p.index==='1.3375')||index1.checked!==(p.index==='1.332')){
+ if(Object.entries(values).some(([key,value])=>elements[key].value!==value)||model.value!=='Personal Constant'||index0.checked!==(shared.index==='1.3375')||index1.checked!==(shared.index==='1.332')){
   for(const el of Object.values(elements))el.value='';
   throw Error('Autofill verification failed. Inputs cleared; do not calculate.');
  }
- const banner=document.createElement('section');banner.id='lens-autofill-review';banner.setAttribute('role','status');
- banner.style.cssText='padding:16px;background:#fff4c2;color:#172c38;border:2px solid #a36b00;font:16px system-ui;position:relative;z-index:10000';
- banner.textContent=`Review before Calculate: ${p.eye} · ${p.lens} · A-constant ${p.constant} · target ${p.target} D · K index ${p.index}. One scenario transferred; the other eye is blank. Personal Constant is selected; confirm the exact lens and constant. Patient name is a placeholder. Check every input against your source. Calculate has NOT been clicked. Later changes in your app do not update this tab.`;
- document.body.prepend(banner);
+ if(labelTab)document.title=shared.lens+' - '+eyes.map(e=>e.eye+' '+e.target+' D').join(' / ')+' - Barrett';
+ if(calculate){
+  const button=get('Button1');
+  if(button.disabled)throw Error('Calculate is unavailable. Review the official form.');
+  // Let the injection return before the provider starts a navigation/postback.
+  setTimeout(()=>button.click(),100);
+ }
  return {ok:true};
+}
+
+// Poll only for the visible result navigation, never extract calculation results.
+export function openUniversalFormula(){
+ if(location.origin!=='https://calc.apacrs.org'||!/^\/barrett_universal2105\/(?:Default\.aspx)?$/i.test(location.pathname))throw Error('Unexpected calculator location');
+ const calculate=document.getElementById('MainContent_Button1');
+ if(!calculate||calculate.value!=='View Formula')return {ready:false};
+ const links=[...document.querySelectorAll('a')].filter(el=>el.textContent.trim()==='Universal Formula'&&el.getClientRects().length);
+ if(links.length!==1)return {ready:false};
+ const link=links[0];
+ const href=link.getAttribute('href')||'';
+ if(href&&!href.startsWith('#')&&!href.startsWith('javascript:'))return {ready:false};
+ link.click();return {ready:true};
 }

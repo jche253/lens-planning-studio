@@ -9,6 +9,24 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
   await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
   const {data}=await worker.recognize(canvas,{rectangle:{left,top,width,height:bottom-top}},{text:true,blocks:true});
   const rows=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines));
+  // Compact reports place standard K in a second subcolumn. Reading the
+  // entire eye can lose the K prefix beside SE/SD; reread that subcolumn
+  // with its labels intact instead of guessing from a bare 1 or a TK row.
+  if(type==='compact'&&['K1','K2'].some(label=>!rows.some(row=>row.words.some(w=>new RegExp('^'+label+'(?=[:.\\s]|$)','i').test(w.text))))){
+   const inset=Math.floor(width*.55);
+   const contrast=document.createElement('canvas');contrast.width=canvas.width;contrast.height=canvas.height;
+   const context=contrast.getContext('2d');context.drawImage(canvas,0,0);
+   const pixels=context.getImageData(0,0,contrast.width,contrast.height);
+   for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<225?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}context.putImageData(pixels,0,0);
+   const reread=await worker.recognize(contrast,{rectangle:{left:left+inset,top,width:width-inset,height:bottom-top}},{text:true,blocks:true});
+   const kRows=(reread.data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines));
+   for(const label of ['K1','K2']){
+    const explicit=new RegExp('^'+label+'(?=[:.\\s]|$)','i');
+    if(!rows.some(row=>row.words.some(w=>explicit.test(w.text)))){
+     rows.unshift(...kRows.filter(row=>row.words.some(w=>explicit.test(w.text))));
+    }
+   }
+  }
   const cells={};
   for(const [label,key]of [['AL','al'],['ACD','acd'],['LT','lt'],['WTW','wtw'],['K1','k1'],['K2','k2']]){
    const labelPattern=key==='wtw'?'(?:WTW|WIW|WW)':key==='k2'?'(?:K2|x2|2)':label;

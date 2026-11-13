@@ -1,0 +1,42 @@
+import {chromium} from 'playwright';import assert from 'node:assert/strict';import {mkdtemp} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
+const path=resolve('extension/barrett');
+const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'standalone-barrett-')),{channel:'msedge',headless:true,args:[`--disable-extensions-except=${path}`,`--load-extension=${path}`]});
+try{
+ const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const id=new URL(worker.url()).host;
+ const page=await ctx.newPage();page.on('pageerror',e=>console.log('PAGE ERROR',e.message));
+ await page.goto(`chrome-extension://${id}/import.html`);
+ await page.getByRole('button',{name:'Prefill Barrett - OD',exact:true}).click();assert.match(await page.locator('#status').textContent(),/al: enter a value/i);
+ // Make an image fixture without patient information. No local web server needed.
+ const source=await ctx.newPage();await source.setContent('<body style="font:24px Arial;background:white;width:850px;padding:30px"><div style="display:block"><div>Physician: Avery Stone<br>Patient last name: Sample<br>Patient ID: 001234</div><div>OD<br>AL 24.12 mm<br>K1 43.25 D<br>K2 44.10 D<br>ACD 3.20 mm</div><div>OS<br>AL 24.08 mm<br>K1 43.00 D<br>K2 44.00 D<br>ACD 3.10 mm</div></div></body>');
+ const png=await source.screenshot();await source.close();
+ await ctx.setOffline(true);
+ await page.locator('#file').setInputFiles({name:'synthetic-biometry.png',mimeType:'image/png',buffer:png});
+ await page.waitForFunction(()=>!document.querySelector('#file').disabled,{timeout:60000});
+ console.log('OCR status:',await page.locator('#status').textContent());assert.doesNotMatch(await page.locator('#status').textContent(),/Could not read/);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');assert.equal(await page.locator('[data-side=OS] [data-field=k2]').inputValue(),'44.00');
+ assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Avery Stone');
+ await ctx.setOffline(false);
+ // Explicitly review/fill fields for transport testing independently of layout recognition.
+ for(const [eye,al]of [['OD','24.12'],['OS','24.08']])for(const [key,value]of Object.entries({al,k1:'43.25',k2:'44.10',acd:'3.20',lt:'',wtw:''}))await page.locator(`[data-side=${eye}] [data-field=${key}]`).fill(value);
+ assert.equal(await page.locator('#reviewed').count(),0);
+ await page.locator('[data-side=OD] [data-field=al]').fill('24.12');
+ const fields=['Axlength','MeasuredK1','MeasuredK2','OpticalACD','Refraction','LensThickness','WTW'];
+ const fixture='<html><body><form>'+fields.flatMap(n=>[n,n+'0']).concat(['DoctorName','PatientName','PatientNo','LensFactor','Aconstant']).map(n=>`<input id="MainContent_${n}" value="${n.startsWith('Refraction')?'0':''}">`).join('')+'<select id="MainContent_IOLModel"><option>Personal Constant</option></select><input type="radio" name="index" id="MainContent_RadioButtonList1_0" value="337.5" checked><input type="radio" name="index" id="MainContent_RadioButtonList1_1" value="332"><input type="submit" id="MainContent_Button1" value="Calculate"></form><script>window.submits=0;document.querySelector("form").onsubmit=e=>{e.preventDefault();window.submits++}</script></body></html>';
+ await ctx.route('https://calc.apacrs.org/**',r=>r.fulfill({contentType:'text/html',body:fixture}));
+ await worker.evaluate(()=>{const create=chrome.tabs.create.bind(chrome.tabs);chrome.tabs.create=o=>create({...o,url:'about:blank'});});
+ const opened=ctx.waitForEvent('page');await page.locator('[data-eye=OU]').click();const official=await opened;await official.goto('https://calc.apacrs.org/barrett_universal2105/');
+ await official.waitForFunction(()=>document.querySelector('#MainContent_Axlength0')?.value==='24.08');assert.equal(await official.locator('#MainContent_Axlength').inputValue(),'24.12');assert.equal(await official.locator('#MainContent_Axlength0').inputValue(),'24.08');assert.equal(await official.locator('#MainContent_PatientName').inputValue(),'');assert.equal(await official.locator('#MainContent_PatientNo').inputValue(),'');assert.equal(await official.evaluate(()=>window.submits),0);
+ await page.waitForFunction(()=>!document.querySelector('#clear').disabled);await page.screenshot({path:'tmp/standalone-helper.png',fullPage:true});
+ await page.getByText('Physician and patient details (optional)',{exact:true}).click();await page.locator('#include-identity').check();await page.locator('#name').fill('Edited');
+ await page.getByText('Compare additional lenses',{exact:true}).click();await page.locator('[data-alt="SN60WF"]').check();
+ await page.getByText('Compare refractive targets',{exact:true}).click();await page.locator('#extra-targets').fill('-0.5, 0, 0.00');
+ const tabs=[];const navigate=p=>{tabs.push(p);void p.goto('https://calc.apacrs.org/barrett_universal2105/');};ctx.on('page',navigate);
+ await page.locator('[data-eye=OU]').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Filled 4 official'),{},{timeout:25000});ctx.off('page',navigate);
+ assert.equal(tabs.length,4);for(const [i,t] of tabs.entries()){assert.equal(await t.locator('#MainContent_PatientName').inputValue(),'Edited');assert.equal(await t.locator('#MainContent_PatientNo').inputValue(),'001234');assert.equal(await t.locator('#MainContent_DoctorName').inputValue(),'Avery Stone');assert.equal(Number(await t.locator('#MainContent_Aconstant').inputValue()),[119.3,119.3,119,119][i]);for(const suffix of ['', '0'])assert.equal(Number(await t.locator('#MainContent_Refraction'+suffix).inputValue()),[-0.5,0,-0.5,0][i]);assert.equal(await t.evaluate(()=>window.submits),0);}
+ await page.locator('#clear').click();assert.equal(await page.locator('[data-side=OD] [data-field=al]').inputValue(),'');assert.equal(await page.locator('#preview').isVisible(),false);
+ // Exercise paste and drop with the same synthetic screenshot.
+ for(const mode of ['paste','drop']){
+  await page.evaluate(({base64,mode})=>{const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],'synthetic.png',{type:'image/png'}));if(mode==='paste')document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));else document.querySelector('#drop').dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}));},{base64:png.toString('base64'),mode});
+  await page.waitForFunction(()=>!document.querySelector('#file').disabled);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');
+ }
+ console.log('PASS standalone extension: offline OCR, direct prefill, missing-input validation, OU prefill, zero Calculate submissions, clear case');
+}finally{await ctx.close();}
