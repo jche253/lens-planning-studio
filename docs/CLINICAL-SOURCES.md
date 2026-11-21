@@ -48,7 +48,6 @@ The same author distinguishes anterior capsulorrhexis optic capture with sulcus 
 
 [Carter and Oetting, University of Iowa, 6 July 2016](https://www.eyerounds.org/tutorials/AC-IOL-Placement.htm) describes measuring limbal WTW on the intended placement axis and adding 1 mm. Its power discussion says the ACIOL constant already accounts for the anterior position: do not add a second generic reduction.
 
-Application policy: require confirmed WTW, explicit eye, mm units, source/method and measurement axis; compute WTW + 1.0 mm. Show 12.5/MTA3U0, 13.0/MTA4U0 and 13.5/MTA5U0 alongside the estimate. At exact sizes still require clinician model confirmation; between sizes show both bounding models without automatic selection; outside 12.5–13.5 mm mark outside this catalog. Physical sizing does not authorize optical calculation or prove anatomical suitability. Capture ACD separately; the cited tutorial flags shallow chamber, endothelial disease, angle damage and inadequate iris tissue without supplying a universal numeric ACD cutoff.
 
 ## Yamane and release gates
 
@@ -58,3 +57,6 @@ Before clinical release: obtain authorized versioned engine access; confirm curr
 
 ## Lens constant references (2026-10-12)
 Reference values, method labels and source URLs are maintained in app/lens-constants.js. Manufacturer J&J TECNIS Simplicity specification sheet supplies DIB00 optical/contact-ultrasound starting constants; Bausch + Lomb brochures supply MX60E and AO60 optical/applanation values. The Japanese PMDA SN60WF label supplies method-specific SRK/T values. IOLCon manufacturer/ULIB columns supply the remaining displayed references, explicitly labeled by origin. No cross-model equivalence, personalized optimization or Barrett conversion is inferred. CC60WF and MTA reference constants have not been verified and are not populated.
+
+
+The Barrett picker and planning panel use the practice-supplied chart. WTW lower bounds of 11.0, 11.5, 12.0, 12.5, 13.0 and 13.5 mm correspond respectively to MTA2U0 through MTA7U0, with lengths of 12.0 to 14.5 mm. Each band ends at the next lower bound (exclusive), up to 14.0 mm. No intermediate rounding is applied. A shared OU suggestion requires agreement from both eyes. Physical sizing is separate from optical power.

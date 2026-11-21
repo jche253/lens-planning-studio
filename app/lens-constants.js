@@ -1,6 +1,11 @@
+import {autoAciol,lengths} from './placement.js';
 // Reference values only; never silently copied into a scenario's manual override.
 const registry='https://admin.iolcon.org/lensesTable.php';
 const entry=(values,source=registry)=>({values,source,checked:'2026-10-12'});
+const mtaReference={
+ values:[['Alcon suggested nominal A-constant','115.3'],['Catalog ACD constant (not Holladay surgeon factor)','3.39']],
+ source:'https://www.wemed1.com/downloads/dl/file/id/4627/product/3245/specs_for_op_a_infiniti_h2.pdf',checked:'2026-11-14'
+};
 export const constantReferences={
  'Akreos AO60':entry([['Optical biometry A-constant (suggested)','118.5'],['Applanation A-constant (suggested)','118.0']],'https://www.bauschsurgical.com/siteassets/pdf/akreos-ao-iol.pdf'),
  'TECNIS DIB00':entry([['Optical A-constant (manufacturer starting value)','119.3'],['Contact ultrasound A-constant','118.8']],'https://jnjvisionpro.eu/sites/eu/files/public/Products/TECNIS%20Simplicity/pp2020ct5148_v2.0_tecnis_simplicity_spec_sheet_-_monofocals_synergy_synergy_t2_v7_approved.pdf'),
@@ -13,7 +18,7 @@ export const constantReferences={
  'Sensar AR40E':entry([['Optical SRK/T A-constant (ULIB, manufacturer reference)','118.7'],['Optical Holladay 1 surgeon factor','1.63']],'https://www.jnjvisionpro.com/en-us/products/sensar-iol/'),
  'LI61AO':entry([['Optical biometry A-constant (manufacturer suggested)','118.7'],['Optical Holladay 1 surgeon factor','1.62'],['Applanation A-constant (manufacturer suggested)','118.0'],['Applanation surgeon factor','1.22']],'https://www.bauschsurgical.com/siteassets/pdf/BL_IOL_OVD_product_catalog_SRG0001USA22.pdf'),
  'CC60WF':entry([['A-constant used in published Barrett clinical study (not verified SRK/T)','119.1']],'https://www.tandfonline.com/doi/full/10.2147/OPTH.S491589'),
- ...Object.fromEntries(['MTA3U0','MTA4U0','MTA5U0'].map(model=>[model,entry([['Suggested nominal A-constant (not optical SRK/T-optimized)','115.3'],['Catalog ACD constant (not Holladay surgeon factor)','3.39']],'https://www.dwcorp.ch/wp-content/uploads/2023/01/Catalogue_Vitreoretinal_Catalogue_Surgical.pdf')]))
+ ...Object.fromEntries([autoAciol,...lengths.map(l=>l.model)].map(model=>[model,mtaReference]))
 };
 // Additional registry references retain their own source instead of attributing
 // a registry-derived value to the manufacturer document used above.
@@ -41,4 +46,12 @@ export function opticalConstantReference(model){
  const ref=constantReferences[model];
  const value=ref?.values.find(([label])=>/optical|SRK\/T/i.test(label)&&/A-constant/i.test(label)&&!/ultrasound|nominal|not verified/i.test(label));
  return value?{value:value[1],label:value[0],source:ref.source,checked:ref.checked}:null;
+}
+
+export function barrettConstantReference(model){
+ if(constantReferences[model]===mtaReference){
+  const [label,value]=mtaReference.values[0];
+  return {label,value,source:mtaReference.source,checked:mtaReference.checked};
+ }
+ return opticalConstantReference(model);
 }

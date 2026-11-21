@@ -9,9 +9,8 @@ for(const fixture of cases){
  const record={name:fixture.name,source:fixture.source,lens:fixture.lens,surgicalEye:fixture.surgicalEye,target:fixture.target,measurements:{},identityReview:[],observations:await page.locator('.source-observations').allTextContents()};
  for(const eye of ['OD','OS']){
   record.measurements[eye]={};for(const [key,value]of Object.entries(fixture.expected[eye])){const actual=await page.locator(`[data-eye="${eye}"][data-field="${key}"]`).inputValue();assert.equal(actual,value,`${fixture.slug} ${eye} ${key}`);record.measurements[eye][key]=actual;}
-  const selector=page.locator(`[data-review-lens="${eye}"]:not([data-exact-model])`);
-  await selector.selectOption(fixture.lens==='CC60WF'?'SN60WF/CC60WF/CNA0T0':fixture.lens);if(fixture.lens==='CC60WF')await page.locator(`[data-review-lens="${eye}"][data-exact-model]`).selectOption('CC60WF');
  }
+ await page.locator('[data-review-lens="OU"]').selectOption(fixture.lens);
  // Record every identity correction; never label a manual correction an OCR pass.
  for(const [key,value]of Object.entries(fixture.identity)){
   const field=page.locator(`[data-patient="${key}"]`);const actual=await field.inputValue();if(actual.toLowerCase()!==value.toLowerCase()){record.identityReview.push(`${key}: manually checked against supplied source/user identification`);await field.fill(value);await field.blur();}

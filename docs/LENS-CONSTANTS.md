@@ -12,7 +12,13 @@ Checked 2026-10-12. These are reference values, not personalized constants or cl
 | Sensar AR40E | Optical SRK/T 118.7 | Optical 1.63 | Not verified |
 | LI61AO / SofPort AO | Optical 118.7; applanation 118.0 | Optical 1.62; applanation 1.22 | Not verified |
 | Akreos AO60 | Optical 118.5; applanation 118.0 | Manufacturer via registry 1.51 | Not verified |
-| MTA3U0 / MTA4U0 / MTA5U0 | Suggested nominal 115.3; not optical SRK/T-optimized | Not verified; catalog ACD 3.39 is not SF | Not verified |
+| MTA2U0 through MTA7U0 | Suggested nominal 115.3; not optical SRK/T-optimized | Not verified; catalog ACD 3.39 is not SF | Not verified |
+
+## Barrett picker audit, 2026-11-13
+
+The local Barrett picker has eleven choices. The optical A starting references are CT LUCIA 602 (118.4), Akreos AO60 (118.5), LI61AO (118.7), Sensar AR40e / AR40E (118.7), MA60AC (119.2), TECNIS DIB00 (119.3), SN60WF (119.0), enVista MX60E (119.1), and CNA0T0 (119.1). CC60WF is available with manual constant entry. Its published 119.1 comes from a study that included multiple Clareon models. The six MTA models share one Alcon ACIOL option that resolves the exact model from the selected eye’s current WTW. Their shared manufacturer-suggested nominal A-constant of 115.3 is the editable Barrett transfer default. The general planning catalog retains all exact models.
+
+The selector supplies an A-constant through the official form’s Personal Constant option. These references describe the selected models and measurement modality. The audit does not establish clinical optimization for an individual surgeon or local inventory. Sources include [IOLCon](https://www.iolcon.org/printLenses.php), [SN60WF labeling](https://www.info.pmda.go.jp/downfiles/md/PDF/400487/400487_21800BZY10066000_A_01_04.pdf), and the manufacturer and study links below.
 
 ## Provenance and distinctions
 

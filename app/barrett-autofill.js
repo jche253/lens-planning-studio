@@ -1,16 +1,31 @@
-import {opticalConstantReference} from './lens-constants.js';
+import {autoAciol,tableSize} from './placement.js';
+import {barrettConstantReference} from './lens-constants.js';
 import {validatePayload} from '../extension/barrett/protocol.js';
+import {catalog} from './model.js';
+import {specs} from './catalog-data.js';
+
+export function barrettModel(model){
+ return model==='Sensar AR40E'?'Sensar AR40e':model;
+}
+export const barrettCatalog=catalog.filter(({model})=>barrettModel(model)===model&&specs[model]?.placement!=='Anterior chamber IOL').concat({model:autoAciol,manufacturer:'Alcon'});
+export function barrettPlacement(model){if(model===autoAciol)return 'Anterior chamber IOL';return specs[model]?.placement||'In the capsular bag';}
 export function autofillPayload(c,id){
  const s=c.scenarios.find(s=>s.id===id),e=c.eyes[s?.eye];
  if(!s||!e?.enabled)throw Error('Select an included eye scenario');
- const constant=String(s.constant??'').trim()||opticalConstantReference(s.lens)?.value;
+ let lens=barrettModel(s.lens);
+ if(lens===autoAciol){
+  const size=tableSize(e.fields.wtw.value);
+  if(!size.options.length)throw Error(size.status);
+  lens=size.options[0].model;
+ }
+ const constant=String(s.constant??'').trim()||barrettConstantReference(s.lens)?.value;
+ if(!constant&&barrettPlacement(s.lens)==='Anterior chamber IOL')throw Error(s.lens+': enter your verified A-constant for anterior chamber implantation.');
  if(!constant)throw Error('Select Use stored optical constant beside your lens, or enter your verified Barrett A-constant under Lens constants · reference & manual entry.');
  if((c.formula||'Barrett Universal II')!=='Barrett Universal II')throw Error('Select Barrett Universal II');
- if(s.placement!=='In the capsular bag'||Number(s.adjustment)!==0)throw Error('Autofill supports unadjusted in-the-bag scenarios only');
+ if(s.placement!==barrettPlacement(s.lens)||Number(s.adjustment)!==0)throw Error(s.lens+' requires an unadjusted scenario with placement: '+barrettPlacement(s.lens));
  if(e.type!=='Standard keratometry')throw Error('Autofill requires standard keratometry, not TK');
  if(e.fields.acd.value!==''&&e.acdDefinition!=='Epithelium to anterior lens')throw Error('Confirm ACD definition: Epithelium to anterior lens');
- if(/lasik|prk|refractive|\brk\b/i.test(c.patient.history||''))throw Error('Prior corneal refractive surgery requires a specialized workflow');
- return validatePayload({version:1,eye:s.eye,lens:s.lens,index:String(e.index),target:String(s.target),constant:String(constant),...Object.fromEntries(['al','k1','k2','acd','lt','wtw'].map(k=>[k,String(e.fields[k].value??'')]))});
+ return validatePayload({version:1,eye:s.eye,lens,index:String(e.index),target:String(s.target),constant:String(constant),...Object.fromEntries(['al','k1','k2','acd','lt','wtw'].map(k=>[k,String(e.fields[k].value??'')]))});
 }
 export function bilateralPayload(c){
  const eyes=['OD','OS'].map(eye=>{

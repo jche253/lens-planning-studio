@@ -21,7 +21,7 @@ The official tab contains a snapshot: later app edits, a new case, or locking th
 ## Supported scope and failure behavior
 
 - Standard K with index 1.3375 or 1.332, unadjusted in-the-bag scenarios, explicit A-constant 112–125. Lens factors are not inferred or converted.
-- Provider field ranges are checked before transfer. Unsupported placement, TK, ambiguous supplied ACD definition, and prior corneal refractive surgery history are blocked.
+- Provider field ranges are checked before transfer. Unsupported placement, TK and ambiguous supplied ACD definition are blocked. Refractive history does not gate Barrett input transfer.
 - Missing extension gives setup guidance. A changed form, prefilled input, website verification screen, or timeout gives an error. No automated challenge solving or terms acceptance occurs. Finish any site-required steps yourself and retry; do not assume an error means all inputs arrived.
 - The entire form's expected controls are checked before any write. No Calculate click, submit, synthetic change event, result scraping, or numerical engine is implemented.
 

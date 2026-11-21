@@ -1,3 +1,4 @@
+import {readBarrettScreenshot} from './barrett-screenshot.js';
 import {readAlternateLayout} from './alternate-layout.js';
 import {createWorker} from 'tesseract.js';
 
@@ -9,6 +10,7 @@ export async function readImage(blob){
  const worker=await createWorker('eng',1,{workerPath:'/ocr/worker.min.js',corePath:'/ocr/core',langPath:'/ocr/lang',workerBlobURL:false});
  try{
   const {data}=await worker.recognize(canvas,{}, {text:true,blocks:true});
+  const barrett=await readBarrettScreenshot(worker,bitmap,data.text);if(barrett)return barrett;
   const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)));
   const findPair=(right,left)=>{for(const a of words.filter(w=>right.test(w.text)))for(const b of words.filter(w=>left.test(w.text)))if(Math.abs(a.bbox.y0-b.bbox.y0)<Math.max(a.bbox.y1-a.bbox.y0,b.bbox.y1-b.bbox.y0)*2&&Math.abs(a.bbox.x0-b.bbox.x0)>canvas.width*.35)return [a,b];};
   const pair=findPair(/^[O0]D$/i,/^[O0]S$/i)||findPair(/^right$/i,/^left$/i);
@@ -28,9 +30,10 @@ export async function readImage(blob){
    }
    await worker.setParameters({tessedit_pageseg_mode:'3',tessedit_char_whitelist:''});
   }
-  const lenstar=/Anterior\s+Cornea/i.test(data.text)&&/K1\s*\[D/i.test(data.text);
-  const compact=/LVC\s+mode/i.test(data.text)&&/Target\s*ref/i.test(data.text)&&/K1:/i.test(data.text);
-  if(pair&&(lenstar||compact)){return {text:data.text,identityText,columns:await readAlternateLayout(worker,canvas,bitmap,words,scale,pair,lenstar?'lenstar':'compact')};}
+  const lenstar=(/Anterior\s+Co(?:rnea|rnes|mes)/i.test(data.text)&&/K1\s*\[D/i.test(data.text))||(/R1\s*\[mm/i.test(data.text)&&/R2\s*\[mm/i.test(data.text)&&/WTW/i.test(data.text));
+  const compact=/LVC\s+m[oa]de/i.test(data.text)&&/Target\s*ref/i.test(data.text)&&/K1:/i.test(data.text);
+  const modern=/BIOMETRIC\s+VALUES/i.test(data.text)&&/Avg\.?\s*K/i.test(data.text);
+  if(pair&&(lenstar||compact||modern)){return {text:data.text,identityText,columns:await readAlternateLayout(worker,canvas,bitmap,words,scale,pair,lenstar?'lenstar':modern?'modern':'compact')};}
   if(!pair||!/BIOMETRIC\s+VALUES/i.test(data.text))return {text:(await worker.recognize(blob)).data.text};
   const [od,os]=pair;
   const split=Math.round(((od.bbox.x0+od.bbox.x1)/2+(os.bbox.x0+os.bbox.x1)/2)/2);

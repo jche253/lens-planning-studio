@@ -9,16 +9,25 @@ try{
  // Make an image fixture without patient information. No local web server needed.
  const source=await ctx.newPage();await source.setContent('<body style="font:24px Arial;background:white;width:850px;padding:30px"><div style="display:block"><div>Physician: Avery Stone<br>Patient last name: Sample<br>Patient ID: 001234</div><div>OD<br>AL 24.12 mm<br>K1 43.25 D<br>K2 44.10 D<br>ACD 3.20 mm</div><div>OS<br>AL 24.08 mm<br>K1 43.00 D<br>K2 44.00 D<br>ACD 3.10 mm</div></div></body>');
  const png=await source.screenshot();await source.close();
+ await page.locator('#surgeon').fill('Manual Physician');
+ await page.locator('#include-identity').check();
  await ctx.setOffline(true);
  await page.locator('#file').setInputFiles({name:'synthetic-biometry.png',mimeType:'image/png',buffer:png});
  await page.waitForFunction(()=>!document.querySelector('#file').disabled,{timeout:60000});
  console.log('OCR status:',await page.locator('#status').textContent());assert.doesNotMatch(await page.locator('#status').textContent(),/Could not read/);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');assert.equal(await page.locator('[data-side=OS] [data-field=k2]').inputValue(),'44.00');
- assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Avery Stone');
+ assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Manual Physician');
+ assert.ok(await page.locator('#include-identity').isChecked());
+ await page.locator('#include-identity').uncheck();
  await ctx.setOffline(false);
  // Explicitly review/fill fields for transport testing independently of layout recognition.
  for(const [eye,al]of [['OD','24.12'],['OS','24.08']])for(const [key,value]of Object.entries({al,k1:'43.25',k2:'44.10',acd:'3.20',lt:'',wtw:''}))await page.locator(`[data-side=${eye}] [data-field=${key}]`).fill(value);
  assert.equal(await page.locator('#reviewed').count(),0);
  await page.locator('[data-side=OD] [data-field=al]').fill('24.12');
+ await page.locator('[data-scenario="lens"]').selectOption('Alcon ACIOL (size by WTW)');
+ await page.locator('[data-side=OD] [data-field=wtw]').fill('12.1');
+ await page.locator('[data-side=OS] [data-field=wtw]').fill('12.0');
+ assert.match(await page.locator('#mta-sizing').textContent(),/MTA4U0/);
+ await page.locator('[data-scenario="lens"]').selectOption('TECNIS DIB00');
  const fields=['Axlength','MeasuredK1','MeasuredK2','OpticalACD','Refraction','LensThickness','WTW'];
  const fixture='<html><body><form>'+fields.flatMap(n=>[n,n+'0']).concat(['DoctorName','PatientName','PatientNo','LensFactor','Aconstant']).map(n=>`<input id="MainContent_${n}" value="${n.startsWith('Refraction')?'0':''}">`).join('')+'<select id="MainContent_IOLModel"><option>Personal Constant</option></select><input type="radio" name="index" id="MainContent_RadioButtonList1_0" value="337.5" checked><input type="radio" name="index" id="MainContent_RadioButtonList1_1" value="332"><input type="submit" id="MainContent_Button1" value="Calculate"></form><script>window.submits=0;document.querySelector("form").onsubmit=e=>{e.preventDefault();window.submits++}</script></body></html>';
  await ctx.route('https://calc.apacrs.org/**',r=>r.fulfill({contentType:'text/html',body:fixture}));
@@ -26,12 +35,12 @@ try{
  const opened=ctx.waitForEvent('page');await page.locator('[data-eye=OU]').click();const official=await opened;await official.goto('https://calc.apacrs.org/barrett_universal2105/');
  await official.waitForFunction(()=>document.querySelector('#MainContent_Axlength0')?.value==='24.08');assert.equal(await official.locator('#MainContent_Axlength').inputValue(),'24.12');assert.equal(await official.locator('#MainContent_Axlength0').inputValue(),'24.08');assert.equal(await official.locator('#MainContent_PatientName').inputValue(),'');assert.equal(await official.locator('#MainContent_PatientNo').inputValue(),'');assert.equal(await official.evaluate(()=>window.submits),0);
  await page.waitForFunction(()=>!document.querySelector('#clear').disabled);await page.screenshot({path:'tmp/standalone-helper.png',fullPage:true});
- await page.getByText('Physician and patient details (optional)',{exact:true}).click();await page.locator('#include-identity').check();await page.locator('#name').fill('Edited');
- await page.getByText('Compare additional lenses',{exact:true}).click();await page.locator('[data-alt="SN60WF"]').check();
+ assert.ok(await page.locator('#surgeon').isVisible());await page.locator('#include-identity').check();await page.locator('#name').fill('Edited');
+ await page.getByText('Compare additional lenses',{exact:true}).click();await page.locator('[data-alt="Alcon ACIOL (size by WTW)"]').check();await page.getByLabel('Alcon ACIOL (size by WTW) A-constant').fill('115.4');
  await page.getByText('Compare refractive targets',{exact:true}).click();await page.locator('#extra-targets').fill('-0.5, 0, 0.00');
  const tabs=[];const navigate=p=>{tabs.push(p);void p.goto('https://calc.apacrs.org/barrett_universal2105/');};ctx.on('page',navigate);
  await page.locator('[data-eye=OU]').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Filled 4 official'),{},{timeout:25000});ctx.off('page',navigate);
- assert.equal(tabs.length,4);for(const [i,t] of tabs.entries()){assert.equal(await t.locator('#MainContent_PatientName').inputValue(),'Edited');assert.equal(await t.locator('#MainContent_PatientNo').inputValue(),'001234');assert.equal(await t.locator('#MainContent_DoctorName').inputValue(),'Avery Stone');assert.equal(Number(await t.locator('#MainContent_Aconstant').inputValue()),[119.3,119.3,119,119][i]);for(const suffix of ['', '0'])assert.equal(Number(await t.locator('#MainContent_Refraction'+suffix).inputValue()),[-0.5,0,-0.5,0][i]);assert.equal(await t.evaluate(()=>window.submits),0);}
+ assert.equal(tabs.length,4);for(const [i,t] of tabs.entries()){assert.equal(await t.locator('#MainContent_PatientName').inputValue(),'Edited');assert.equal(await t.locator('#MainContent_PatientNo').inputValue(),'001234');assert.equal(await t.locator('#MainContent_DoctorName').inputValue(),'Manual Physician');assert.equal(Number(await t.locator('#MainContent_Aconstant').inputValue()),[119.3,119.3,115.4,115.4][i]);for(const suffix of ['', '0'])assert.equal(Number(await t.locator('#MainContent_Refraction'+suffix).inputValue()),[-0.5,0,-0.5,0][i]);assert.equal(await t.evaluate(()=>window.submits),0);}
  await page.locator('#clear').click();assert.equal(await page.locator('[data-side=OD] [data-field=al]').inputValue(),'');assert.equal(await page.locator('#preview').isVisible(),false);
  // Exercise paste and drop with the same synthetic screenshot.
  for(const mode of ['paste','drop']){

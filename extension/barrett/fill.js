@@ -20,6 +20,11 @@ export function fillOfficialForm(p,calculate=false,identity={},labelTab=false){
  model.value='Personal Constant';
  index0.checked=shared.index==='1.3375';index1.checked=shared.index==='1.332';
  for(const [key,value] of Object.entries(values))elements[key].value=value;
+ for(const key of ['DoctorName','PatientName','PatientNo']){
+  if(!values[key])continue;
+  elements[key].dispatchEvent(new Event('input',{bubbles:true}));
+  elements[key].dispatchEvent(new Event('change',{bubbles:true}));
+ }
  if(Object.entries(values).some(([key,value])=>elements[key].value!==value)||model.value!=='Personal Constant'||index0.checked!==(shared.index==='1.3375')||index1.checked!==(shared.index==='1.332')){
   for(const el of Object.values(elements))el.value='';
   throw Error('Autofill verification failed. Inputs cleared; do not calculate.');
@@ -31,7 +36,7 @@ export function fillOfficialForm(p,calculate=false,identity={},labelTab=false){
   // Let the injection return before the provider starts a navigation/postback.
   setTimeout(()=>button.click(),100);
  }
- return {ok:true};
+ return {ok:true,identityCount:[elements.DoctorName,elements.PatientName,elements.PatientNo].filter(el=>el.value!=='').length};
 }
 
 // Poll only for the visible result navigation, never extract calculation results.

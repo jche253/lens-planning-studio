@@ -4,7 +4,7 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
  for(const [index,eye]of ['OD','OS'].entries()){
   const left=pair[index].bbox.x0<split?0:split,width=left===0?split:canvas.width-split;
   const top=Math.max(0,pair[index].bbox.y1);
-  const endWords=words.filter(w=>w.bbox.y0>top&&((type==='lenstar'&&/^Target/i.test(w.text))||(type==='compact'&&/^Alcon$/i.test(w.text))));
+  const endWords=words.filter(w=>w.bbox.y0>top&&((type==='lenstar'&&/^Target/i.test(w.text))||(type==='compact'&&/^Alcon$/i.test(w.text))||(type==='modern'&&/^CALCULATION$/i.test(w.text))));
   const bottom=endWords.length?Math.min(...endWords.map(w=>w.bbox.y0))+(type==='lenstar'?22*scale:-2*scale):canvas.height;
   await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
   const {data}=await worker.recognize(canvas,{rectangle:{left,top,width,height:bottom-top}},{text:true,blocks:true});
@@ -27,17 +27,19 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
     }
    }
   }
+
   const cells={};
   for(const [label,key]of [['AL','al'],['ACD','acd'],['LT','lt'],['WTW','wtw'],['K1','k1'],['K2','k2']]){
-   const labelPattern=key==='wtw'?'(?:WTW|WIW|WW)':key==='k2'?'(?:K2|x2|2)':label;
-   const pattern=new RegExp('^'+labelPattern+'(?=[.:\\[\\s\\d]|$)','i');
+   const radius=type==='lenstar'&&['k1','k2'].includes(key)&&rows.some(r=>r.words.some(w=>/^R[12](?=\[|$)/i.test(w.text)));
+   const labelPattern=radius?(key==='k1'?'R1':'R2'):key==='wtw'?'(?:WTW|WIW|WW)':key==='k2'?'(?:K2|kz|x2|2)':type==='compact'&&key==='k1'?'(?:K1|[x«]1)':label;
+   const pattern=new RegExp('^'+labelPattern+'(?=[.:()\\[\\s\\d]|$)','i');
    const k1=rows.flatMap(l=>l.words).find(w=>/^K1[:\[]/i.test(w.text));
-   const isLabel=w=>pattern.test(w.text)&&(key!=='k2'||/^K2/i.test(w.text)||k1&&Math.abs(w.bbox.x0-k1.bbox.x0)<6*scale&&w.bbox.y0>k1.bbox.y0&&w.bbox.y0-k1.bbox.y0<25*scale);
-   const row=rows.find(l=>l.words.some(isLabel));if(!row)continue;
+   const isLabel=w=>pattern.test(w.text)&&(radius||key!=='k2'||/^K2/i.test(w.text)||k1&&Math.abs(w.bbox.x0-k1.bbox.x0)<6*scale&&w.bbox.y0>k1.bbox.y0&&w.bbox.y0-k1.bbox.y0<25*scale);
+   const row=rows.find(l=>l.words.some(w=>isLabel(w)&&(!/^[x«]1/i.test(w.text)||l.words.some(token=>/^SE[:.]?$/i.test(token.text)))));if(!row)continue;
    const start=row.words.findIndex(isLabel);
    // Limit to the labeled cell, before the next unit/measurement or standard deviation.
    const joined=row.words.slice(start).map(w=>w.text).join(' ');
-   const re=type==='lenstar'?new RegExp('^'+labelPattern+'\\s*\\[[^\\]]+\\]\\s*(\\d+(?:\\.\\d+)?)','i'):new RegExp('^'+labelPattern+'\\s*[.:]?\\s*(\\d+(?:\\.\\d+)?)','i');
+   const re=type==='lenstar'?new RegExp('^'+labelPattern+'\\s*\\(?\\[[^\\]\\)[0-9]+[\\]\\)\\[]\\s*'+(radius?'\\d\\.\\d{2}\\s*/?\\s*':'')+'(\\d+(?:\\.\\d+)?)','i'):new RegExp('^'+labelPattern+'\\s*[.:]?\\s*(\\d+(?:\\.\\d+)?)','i');
    const match=joined.match(re);if(!match)continue;
    const begin=match[0].length-match[1].length,end=match[0].length;
    let offset=0,chosen=[];
@@ -53,9 +55,12 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
     region={x,y,width:w,height:h};
     const crop=document.createElement('canvas');crop.width=Math.ceil(w*5)+40;crop.height=Math.ceil(h*5)+40;const ctx=crop.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,x,y,w,h,20,20,w*5,h*5);
     await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.'});
-    for(const threshold of [200,225]){
-     ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.drawImage(bitmap,x,y,w,h,20,20,w*5,h*5);const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<threshold?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}ctx.putImageData(pixels,0,0);
-     const candidate=(await worker.recognize(crop)).data.text.trim();if(/^\d+\.\d{1,2}$/.test(candidate)){value=candidate;break;}
+    const thresholds=radius?[0,150,175,200,225]:type==='modern'?[0,175,200,225]:type==='compact'&&['al','lt'].includes(key)?[0,175,200,225]:[200,225];
+    for(const threshold of thresholds){
+     ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.drawImage(bitmap,x,y,w,h,20,20,w*5,h*5);const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<threshold?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}if(threshold)ctx.putImageData(pixels,0,0);
+     let candidate=(await worker.recognize(crop)).data.text.trim();
+     if(type==='modern'&&['k1','k2'].includes(key)&&/^\d{2}\.\d{2}0$/.test(candidate))candidate=candidate.slice(0,-1);
+     if(/^\d+\.\d{1,2}$/.test(candidate)&&!(key==='wtw'&&Number(candidate)<8)&&!(['k1','k2'].includes(key)&&Number(candidate)<25)){if(!(type==='lenstar'&&/\.\d{2}$/.test(value)&&/\.\d$/.test(candidate)))value=candidate;break;}
     }
    }
    cells[key]={value,region,originalLine:joined};
