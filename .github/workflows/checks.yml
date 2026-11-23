@@ -15,3 +15,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+
+      - run: pnpm assets
+      - run: pnpm build:extension
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: mkdir -p tmp
+      - run: node scripts/screenshot-styles-test.mjs
+        env:
+          BROWSER_CHANNEL: chromium
+      - run: node scripts/standalone-extension-test.mjs
+        env:
+          BROWSER_CHANNEL: chromium

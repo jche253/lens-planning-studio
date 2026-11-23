@@ -1,5 +1,5 @@
 import {extractIdentity} from '../../app/identity.js';
-import {blank,merge,fields} from '../../app/model.js';
+import {blank,merge,fields,change} from '../../app/model.js';
 import {readImage} from '../../app/source-reader.js';
 import {extractText} from '../../app/extract.js';
 import {extractBiometricLayout} from '../../app/biometric-layout.js';
@@ -14,10 +14,15 @@ function renderSizing(){
  box.innerHTML=`<strong>ACIOL sizing by WTW</strong><p>${escape(fit.notes.join(' '))}</p>`;
 }
 let state=blank(),busy=false,epoch=0,previewURL;
+let pending=[],transferIdentity,transferDetailCount=0;
+const completed=new Map(),sources=new Map(),conflicts=new Map();
+let sourceSequence=0,currentSourceId;
+const manualFields=new Set(),identityEdited=new Set();
+
 const $=s=>document.querySelector(s),escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(text,error=false){$('#status').textContent=text;$('#status').setAttribute('role',error?'alert':'status');}
 function lock(value){busy=value;document.querySelectorAll('input,select,button').forEach(el=>el.disabled=value);}
-function reset(){epoch++;state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();}
+function reset(){epoch++;manualFields.clear();identityEdited.clear();currentSourceId=null;pending=[];completed.clear();conflicts.clear();for(const url of sources.values())URL.revokeObjectURL(url);sources.clear();$('#retry').hidden=true;$('#completed').innerHTML='';$('#completed-panel').hidden=true;$('#upload-label').textContent='Choose screenshot';state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();}
 function render(){
  const s=state.scenarios[0],ref=barrettConstantReference(s.lens);
  $('#shared-lens').innerHTML=`<legend>Lens for both eyes</legend>
@@ -32,53 +37,98 @@ function render(){
   render();
  };
  $('#shared-lens input').oninput=event=>{
-  for(const scenario of state.scenarios)scenario.constant=event.target.value.trim();
+  for(const scenario of state.scenarios)scenario.constant=event.target.value.trim();renderReadiness();
  };
  $('#eyes').innerHTML=state.scenarios.map(s=>{
   const e=state.eyes[s.eye];
   return `<fieldset data-side="${s.eye}"><legend>${s.eye} - ${s.eye==='OD'?'Right':'Left'} eye</legend>
-  ${['al','k1','k2','acd','lt','wtw'].map(key=>`<label>${fields[key][0]} (${fields[key][1]})<input data-field="${key}" inputmode="decimal" value="${escape(e.fields[key].value)}"></label>`).join('')}
-  <label>Target refraction (D)<input data-scenario="target" value="${escape(s.target)}" inputmode="decimal"></label>
+  ${['al','k1','k2','acd','lt','wtw'].map(key=>`<label>${fields[key][0]} (${fields[key][1]})<input data-field="${key}" inputmode="decimal" value="${escape(e.fields[key].value)}"></label>${fieldTools(s.eye,key)}`).join('')}
+  <div class="eye-issues" data-issues="${s.eye}"></div><label>Target refraction (D)<input data-scenario="target" value="${escape(s.target)}" inputmode="decimal"></label>
   <label>ACD definition<select data-setting="acdDefinition">${['Unknown','Epithelium to anterior lens','Endothelium to anterior lens'].map(v=>`<option ${v===e.acdDefinition?'selected':''}>${v}</option>`).join('')}</select></label>
   <label>K type<select data-setting="type">${['Standard keratometry','Total keratometry','Other'].map(v=>`<option ${v===e.type?'selected':''}>${v}</option>`).join('')}</select></label>
   <label>K index<select data-setting="index">${['1.3375','1.332'].map(v=>`<option ${v===e.index?'selected':''}>${v}</option>`).join('')}</select></label></fieldset>`;
  }).join('');
  $('#eyes').querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{
   const eye=el.closest('fieldset').dataset.side,s=state.scenarios.find(s=>s.eye===eye);
-  if(el.dataset.field)state.eyes[eye].fields[el.dataset.field].value=el.value.trim();
+  if(el.dataset.field){const field=state.eyes[eye].fields[el.dataset.field];manualFields.add(eye+'.'+el.dataset.field);change(state,eye,el.dataset.field,el.value.trim(),'manual',field.source);conflicts.delete(eye+'.'+el.dataset.field);el.closest('label').nextElementSibling.outerHTML=fieldTools(eye,el.dataset.field);}
   if(el.dataset.field==='wtw')renderSizing();
   if(el.dataset.setting)state.eyes[eye][el.dataset.setting]=el.value;
   if(el.dataset.scenario)s[el.dataset.scenario]=el.value.trim();
+  renderReadiness();
 
  }));
+ renderReadiness();
 }
+function fieldTools(eye,key){
+ const field=state.eyes[eye].fields[key],incoming=conflicts.get(eye+'.'+key);
+ const source=incoming?.source||field.source||(previewURL?{sourceId:currentSourceId}:null);
+ return `<div class="field-note">${incoming?'Screenshot reads '+escape(incoming.value)+'. Your value is retained. ':''}${source?.candidates?.length>1?'OCR readings differ: '+source.candidates.map(escape).join(', ')+'. ':''}${source?.sourceId?`<button class="source-button" data-source-eye="${eye}" data-source-key="${key}" type="button">View source</button>`:''}${incoming?`<button class="source-button" data-accept-eye="${eye}" data-accept-key="${key}" type="button">Use ${escape(incoming.value)}</button>`:''}</div>`;
+}
+function renderReadiness(){
+ for(const scenario of state.scenarios){
+  const box=document.querySelector('[data-issues="'+scenario.eye+'"]');
+  if(!box)continue;
+  let message='Ready to prefill';
+  try{autofillPayload(state,scenario.id);}catch(error){message=error.message;}
+  const key=message.match(/^(al|k1|k2|acd|lt|wtw):/)?.[1];
+  box.innerHTML=key?`<button class="issue-link" data-focus-eye="${scenario.eye}" data-focus-key="${key}">${escape(fields[key][0]+': '+message.split(': ').slice(1).join(': '))}</button>`:escape(message);
+  for(const input of box.closest('fieldset').querySelectorAll('[data-field]'))input.setAttribute('aria-invalid',String(input.dataset.field===key));
+ }
+ try{bilateralPayload(state);$('#ou-readiness').textContent='Both eyes ready';}
+ catch(error){$('#ou-readiness').textContent='Both eyes: '+error.message;}
+}
+document.addEventListener('click',async event=>{
+ const el=event.target;
+ if(el.dataset.focusKey)document.querySelector(`[data-side="${el.dataset.focusEye}"] [data-field="${el.dataset.focusKey}"]`).focus();
+ if(el.dataset.acceptKey){
+  const key=el.dataset.acceptEye+'.'+el.dataset.acceptKey,item=conflicts.get(key);
+  change(state,item.eye,item.key,item.value,'extracted',item.source);conflicts.delete(key);pending=[];$('#retry').hidden=true;render();
+ }
+ if(!el.dataset.sourceKey)return;
+ const key=el.dataset.sourceEye+'.'+el.dataset.sourceKey;
+ const field=conflicts.get(key)||state.eyes[el.dataset.sourceEye].fields[el.dataset.sourceKey];
+ const source=field.source||(previewURL?{sourceId:currentSourceId}:null),url=sources.get(source?.sourceId);if(!url)return;
+ const img=new Image();img.src=url;await img.decode();
+ const region=source.region;
+ const crop=region&&Number.isFinite(region.x)&&Number.isFinite(region.y)&&region.width>0&&region.height>0?region:{x:0,y:0,width:img.width,height:img.height};
+ const x=Math.max(0,crop.x-12),y=Math.max(0,crop.y-8),width=Math.min(img.width-x,crop.width+24),height=Math.min(img.height-y,crop.height+16);
+ const canvas=$('#source-crop'),scale=Math.min(5,1200/width);canvas.width=width*scale;canvas.height=height*scale;
+ canvas.getContext('2d').drawImage(img,x,y,width,height,0,0,canvas.width,canvas.height);
+ $('#source-title').textContent=el.dataset.sourceEye+' · '+fields[el.dataset.sourceKey][0];
+ $('#source-note').textContent=source.candidates?.length>1?'OCR alternatives: '+source.candidates.join(', '):'Compare the source with the editable measurement.';
+ $('#source-dialog').showModal();
+});
+$('#close-source').onclick=()=>$('#source-dialog').close();
 async function importFile(file){
  if(busy||!file)return;
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){status('Choose a PNG, JPEG or WebP screenshot.',true);return;}
  if(file.size>20_000_000){status('Maximum screenshot size is 20 MB.',true);return;}
- // Details typed before the first screenshot belong to this case.
  const firstImport=!previewURL;
- const typed=Object.fromEntries(['name','id','surgeon'].map(key=>[key,firstImport?$('#'+key).value:'']));
- const include=firstImport&&$('#include-identity').checked;
- reset();
- for(const [key,value] of Object.entries(typed))$('#'+key).value=value;
- $('#include-identity').checked=include;
- const ticket=epoch;lock(true);status('Reading screenshot locally...');
- previewURL=URL.createObjectURL(file);$('#preview').src=previewURL;$('#preview').hidden=false;
+ const ticket=epoch;pending=[];$('#retry').hidden=true;
+ lock(true);status('Reading screenshot locally...');
+ const sourceId=String(++sourceSequence),url=URL.createObjectURL(file);
  try{
-  const read=await readImage(file);if(ticket!==epoch)return;
+  const read=await readImage(file);if(ticket!==epoch){URL.revokeObjectURL(url);return;}
+
   const parsed=read.columns?extractBiometricLayout(read.columns):extractText(read.text);
+  if(!parsed.items.length){URL.revokeObjectURL(url);status('No measurements could be read. Current case retained.',true);return;}
+  sources.set(sourceId,url);currentSourceId=sourceId;previewURL=url;$('#preview').src=url;$('#preview').hidden=false;
+  $('#upload-label').textContent='Add / replace screenshot';
   state.sourceObservations=parsed.observations||[];
   const person=extractIdentity(read.identityText||read.text);
-  for(const key of ['name','id','surgeon'])$('#'+key).value=typed[key]||person.identity[key]||'';
+  for(const key of ['name','id','surgeon'])if(!identityEdited.has(key))$('#'+key).value=$('#'+key).value||person.identity[key]||'';
   parsed.warnings.push(...person.warnings);
   if(!read.columns&&/pseudophakic|aphakic/i.test(read.text))state.sourceObservations.push({eye:'Source',label:'Unresolved source lens status',value:'Aphakic/pseudophakic noted; laterality was not identified. Review the screenshot.'});
-  if(read.barrettInputs){for(const sc of state.scenarios){const target=read.barrettInputs.targets[sc.eye];if(target!==undefined)sc.target=target;if(read.barrettInputs.constant)sc.constant=read.barrettInputs.constant;}parsed.warnings.push('Barrett input form: verify the selected lens matches the source A-constant.');}
-  const conflicts=merge(state,annotateAcdDefinitions(parsed.items,read));
-  $('#warnings').textContent=[...parsed.warnings,...state.sourceObservations.map(o=>o.eye+': '+o.value),...(conflicts.length?['Conflicting measurements require manual review.']:[])].join(' ');
-  render();if(!parsed.items.length){status('No measurements could be read. Enter them manually or import a clearer screenshot.',true);return;}status(`Read ${parsed.items.length} measurements. Compare every input with the screenshot, choose your lens, then choose Prefill Barrett.`);
- }catch(e){status('Could not read screenshot: '+e.message+'. You can enter measurements manually.',true);}
- finally{if(ticket===epoch)lock(false);}
+  if(firstImport&&read.barrettInputs){for(const sc of state.scenarios){const target=read.barrettInputs.targets[sc.eye];if(target!==undefined)sc.target=target;if(read.barrettInputs.constant)sc.constant=read.barrettInputs.constant;}parsed.warnings.push('Barrett input form: verify the selected lens matches the source A-constant.');}
+  const imported=annotateAcdDefinitions(parsed.items,read).map(item=>({...item,source:{...item.source,sourceId}}));
+  const keptEmpty=imported.filter(item=>manualFields.has(item.eye+'.'+item.key)&&state.eyes[item.eye].fields[item.key].value==='');
+  const incomingConflicts=[...merge(state,imported.filter(item=>!keptEmpty.includes(item))),...keptEmpty];
+  for(const item of imported)conflicts.delete(item.eye+'.'+item.key);
+  for(const item of incomingConflicts)conflicts.set(item.eye+'.'+item.key,item);
+  $('#warnings').textContent=[...parsed.warnings,...state.sourceObservations.map(o=>o.eye+': '+o.value),...(incomingConflicts.length?['Conflicting measurements require manual review.']:[])].join(' ');
+  render();status(`Read ${parsed.items.length} measurements. Compare every input with the screenshot, choose your lens, then choose Prefill Barrett.`);
+ }catch(e){if(!sources.has(sourceId))URL.revokeObjectURL(url);status('Could not read screenshot: '+e.message+'. You can enter measurements manually.',true);}
+ finally{if(ticket===epoch){lock(false);$('#file').value='';}}
 }
 $('#file').addEventListener('change',e=>importFile(e.target.files[0]));
 $('#clear').addEventListener('click',()=>{if(!busy){reset();status('Case cleared.');}});
@@ -89,6 +139,9 @@ function renderAlternatives(){
  $('#alternatives').innerHTML=barrettCatalog.map(l=>{const ref=barrettConstantReference(l.model);return `<div><label><input type="checkbox" data-alt="${escape(l.model)}"> ${escape(l.model)}</label><label>A-constant <input data-override inputmode="decimal" placeholder="${escape(ref?.value||'Required')}" aria-label="${escape(l.model)} A-constant"></label></div>`;}).join('');
 }
 renderAlternatives();
+$('#build-info').textContent='Version '+chrome.runtime.getManifest().version;
+fetch('ui/build-info.json').then(r=>r.json()).then(info=>{$('#build-info').textContent+=' · Built '+info.builtAt.slice(0,10);}).catch(()=>{});
+document.addEventListener('input',event=>{if(['name','id','surgeon'].includes(event.target.id))identityEdited.add(event.target.id);pending=[];$('#retry').hidden=true;});
 document.querySelectorAll('[data-eye]').forEach(button=>button.addEventListener('click',async()=>{
  if(busy)return;
  try{
@@ -114,16 +167,42 @@ document.querySelectorAll('[data-eye]').forEach(button=>button.addEventListener(
   const identity=$('#include-identity').checked?Object.fromEntries(['name','id','surgeon'].map(key=>[key,$('#'+key).value.trim()])):undefined;
   const detailCount=identity?Object.values(identity).filter(Boolean).length:0;
   if(identity&&!detailCount)throw Error('Enter a physician name, patient last name or patient ID to include.');
-  lock(true);let completed=0;
-  for(const payload of payloads){
-   const lens=(payload.eyes?.[0]||payload).lens;
-   status(`Opening ${lens} (${completed+1} of ${payloads.length})...`);
-   const response=await chrome.runtime.sendMessage({action:'fill',payload,identity,calculate:false});
-   if(!response?.ok)throw Error(`${completed} of ${payloads.length} filled. ${lens}: ${response?.error||'No response from extension.'}`);
-   if(detailCount&&response.identityCount!==detailCount)throw Error('Identification transfer could not be confirmed. Reload the extension and reopen the helper before retrying.');
-   completed++;
-  }
-  status(`Filled ${completed} official Barrett ${completed===1?'tab':'tabs'}. ${detailCount?detailCount+' identification field(s) verified per tab. ':''}Click Calculate on the official site when ready.`);
- }catch(e){status(e.message,true);}finally{lock(false);}
+  transferIdentity=identity;transferDetailCount=detailCount;
+  pending=payloads.map(payload=>({payload,key:JSON.stringify({payload,identity})})).filter(item=>!completed.has(item.key));
+  if(!pending.length){status('These calculations are already open. Use Opened calculations below, or change the lens or target for additional calculations.');return;}
+  await sendPending();
+ }catch(e){status(e.message,true);}
 }));
+async function sendPending(){
+ if(busy)return;
+ const total=pending.length;let count=0;lock(true);
+ try{
+  while(pending.length){
+   const item=pending[0],lens=(item.payload.eyes?.[0]||item.payload).lens;
+   status(`Opening ${lens} (${count+1} of ${total})...`);
+   const response=await chrome.runtime.sendMessage({action:'fill',payload:item.payload,identity:transferIdentity,calculate:false});
+   if(!response?.ok)throw Error(response?.error||'No response from extension.');
+   completed.set(item.key,{...item,tabId:response.tabId});
+   pending.shift();count++;renderCompleted();
+   if(transferDetailCount&&response.identityCount!==transferDetailCount)throw Error('Identification transfer could not be confirmed. Reload the extension and reopen the helper before retrying.');
+  }
+  status(`Filled ${count} official Barrett ${count===1?'tab':'tabs'}. ${transferDetailCount?transferDetailCount+' identification field(s) verified per tab. ':''}Click Calculate on the official site when ready.`);
+ }catch(error){status(`${count} filled; ${pending.length} remaining. ${error.message}`,true);}
+ finally{lock(false);$('#retry').hidden=!pending.length;}
+}
+function renderCompleted(){
+ $('#completed-panel').hidden=!completed.size;
+ $('#completed').replaceChildren();
+ for(const entry of completed.values()){
+  const eyes=entry.payload.eyes||[entry.payload],button=document.createElement('button');
+  button.textContent=eyes.map(e=>e.eye+' '+e.lens+' '+e.target+' D').join(' / ');
+  button.onclick=async()=>{
+   try{await chrome.tabs.update(entry.tabId,{active:true});}
+   catch{completed.delete(entry.key);renderCompleted();status('That tab was closed. Prefill again to reopen this calculation.');}
+  };
+  $('#completed').append(button);
+ }
+}
+$('#retry').onclick=sendPending;
+
 render();

@@ -10,7 +10,7 @@ export function extractBiometricLayout(columns,source={}){
    const value=cell.value;
    if(!/^\d+\.\d{1,2}$/.test(value)){warnings.push(`${eye} ${fields[key][0]} could not be read reliably; enter manually.`);continue;}
    if(Number(value)<fields[key][2]||Number(value)>fields[key][3]){observations.push({eye,label:fields[key][0],value:`${value} ${fields[key][1]} — outside planning input range; not applied`});warnings.push(`${eye} ${fields[key][0]} ${value} ${fields[key][1]} is outside the planning input range; retained in source observations.`);continue;}
-   items.push({eye,key,value,method:'extracted',source:{...source,adapter:'Bilateral BIOMETRIC VALUES / standard K v1',region:cell.region,originalText:value,header:column.header}});
+   items.push({eye,key,value,method:'extracted',source:{...source,adapter:'Bilateral BIOMETRIC VALUES / standard K v1',region:cell.region,candidates:cell.candidates||[],originalText:value,header:column.header}});
   }
   for(const [label,key]of [['K1','axis1'],['K2','axis2']]){
    const line=cells[label.toLowerCase()]?.originalLine||text.split('\n').find(l=>new RegExp('^'+label+'\\s').test(l));

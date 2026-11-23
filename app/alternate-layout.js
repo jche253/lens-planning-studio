@@ -30,16 +30,18 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
 
   const cells={};
   for(const [label,key]of [['AL','al'],['ACD','acd'],['LT','lt'],['WTW','wtw'],['K1','k1'],['K2','k2']]){
-   const radius=type==='lenstar'&&['k1','k2'].includes(key)&&rows.some(r=>r.words.some(w=>/^R[12](?=\[|$)/i.test(w.text)));
+   // Tesseract may retain leading spaces in labels and read the radius decimal
+   // as a space. Keep the radius separate from diopters; reread the numeric crop.
+   const radius=type==='lenstar'&&['k1','k2'].includes(key)&&rows.some(r=>r.words.some(w=>/^\s*R[12](?=\[|$)/i.test(w.text)));
    const labelPattern=radius?(key==='k1'?'R1':'R2'):key==='wtw'?'(?:WTW|WIW|WW)':key==='k2'?'(?:K2|kz|x2|2)':type==='compact'&&key==='k1'?'(?:K1|[x«]1)':label;
-   const pattern=new RegExp('^'+labelPattern+'(?=[.:()\\[\\s\\d]|$)','i');
+   const pattern=new RegExp('^\\s*'+labelPattern+'(?=[.:()\\[\\s\\d]|$)','i');
    const k1=rows.flatMap(l=>l.words).find(w=>/^K1[:\[]/i.test(w.text));
    const isLabel=w=>pattern.test(w.text)&&(radius||key!=='k2'||/^K2/i.test(w.text)||k1&&Math.abs(w.bbox.x0-k1.bbox.x0)<6*scale&&w.bbox.y0>k1.bbox.y0&&w.bbox.y0-k1.bbox.y0<25*scale);
    const row=rows.find(l=>l.words.some(w=>isLabel(w)&&(!/^[x«]1/i.test(w.text)||l.words.some(token=>/^SE[:.]?$/i.test(token.text)))));if(!row)continue;
    const start=row.words.findIndex(isLabel);
    // Limit to the labeled cell, before the next unit/measurement or standard deviation.
    const joined=row.words.slice(start).map(w=>w.text).join(' ');
-   const re=type==='lenstar'?new RegExp('^'+labelPattern+'\\s*\\(?\\[[^\\]\\)[0-9]+[\\]\\)\\[]\\s*'+(radius?'\\d\\.\\d{2}\\s*/?\\s*':'')+'(\\d+(?:\\.\\d+)?)','i'):new RegExp('^'+labelPattern+'\\s*[.:]?\\s*(\\d+(?:\\.\\d+)?)','i');
+   const re=type==='lenstar'?new RegExp('^\\s*'+labelPattern+'\\s*\\(?\\[[^\\]\\)[0-9]+[\\]\\)\\[]\\s*'+(radius?'\\d[.\\s]\\d{2}\\s*/?\\s*':'')+'(\\d+(?:\\.\\d+)?)','i'):new RegExp('^\\s*'+labelPattern+'\\s*[.:]?\\s*(\\d+(?:\\.\\d+)?)','i');
    const match=joined.match(re);if(!match)continue;
    const begin=match[0].length-match[1].length,end=match[0].length;
    let offset=0,chosen=[];
@@ -49,21 +51,30 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
     offset+=word.text.length+1;
    }
    let value=match[1],region=null;
+   const candidates=new Set();
+   let selected=false;
    if(chosen.length){
     const x=Math.min(...chosen.map(b=>b.x0))/scale-1,y=Math.min(...chosen.map(b=>b.y0))/scale-2;
     const w=(Math.max(...chosen.map(b=>b.x1))/scale-x)+1,h=(Math.max(...chosen.map(b=>b.y1))/scale-y)+2;
     region={x,y,width:w,height:h};
     const crop=document.createElement('canvas');crop.width=Math.ceil(w*5)+40;crop.height=Math.ceil(h*5)+40;const ctx=crop.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,x,y,w,h,20,20,w*5,h*5);
     await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.'});
-    const thresholds=radius?[0,150,175,200,225]:type==='modern'?[0,175,200,225]:type==='compact'&&['al','lt'].includes(key)?[0,175,200,225]:[200,225];
+    const thresholds=type==='lenstar'&&key==='wtw'?[0,150,175,200,225]:radius?[0,150,175,200,225]:type==='modern'?[0,175,200,225]:type==='compact'&&['al','lt'].includes(key)?[0,175,200,225]:[200,225];
     for(const threshold of thresholds){
      ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.drawImage(bitmap,x,y,w,h,20,20,w*5,h*5);const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<threshold?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}if(threshold)ctx.putImageData(pixels,0,0);
      let candidate=(await worker.recognize(crop)).data.text.trim();
      if(type==='modern'&&['k1','k2'].includes(key)&&/^\d{2}\.\d{2}0$/.test(candidate))candidate=candidate.slice(0,-1);
-     if(/^\d+\.\d{1,2}$/.test(candidate)&&!(key==='wtw'&&Number(candidate)<8)&&!(['k1','k2'].includes(key)&&Number(candidate)<25)){if(!(type==='lenstar'&&/\.\d{2}$/.test(value)&&/\.\d$/.test(candidate)))value=candidate;break;}
+     if(/^\d+\.\d{1,2}$/.test(candidate)&&!(key==='wtw'&&Number(candidate)<8)&&!(['k1','k2'].includes(key)&&Number(candidate)<25)){
+      candidates.add(String(Number(candidate)));
+      if(!selected){
+       if(!(type==='lenstar'&&/\.\d{2}$/.test(value)&&/\.\d$/.test(candidate)))value=candidate;
+       selected=true;
+      }
+     }
     }
    }
-   cells[key]={value,region,originalLine:joined};
+   if(/^\d+\.\d{1,2}$/.test(value))candidates.add(String(Number(value)));
+   cells[key]={value,region,originalLine:joined,candidates:[...candidates]};
   }
   columns.push({eye,text:data.text,cells,header:eye,layout:type});
  }

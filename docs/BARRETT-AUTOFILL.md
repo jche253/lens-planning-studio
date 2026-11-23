@@ -58,3 +58,14 @@ Click the extension toolbar icon to open its import tab. Choose a PNG/JPEG/WebP 
 OCR code and language data are packaged locally. Screenshots and case fields stay in tab memory, and Clear case removes them. Physician name, patient last name and ID are extracted locally when clearly labeled, or can be entered manually. They transfer only when the standalone importer's Include checkbox is selected; it resets on each new image. Compare additional lenses opens a separate named tab per lens with its own constant and the same selected eye(s). Extracted lens status is a review note and does not block transfer. Refractive-surgery indicators retain the existing validation restrictions. You can prefill directly after editing. Closing the tab discards the case; there is no vault or automatic result import in this window.
 
 Rebuild after changing importer code or shared OCR modules. Generated `ui/` and `ocr/` folders are excluded from Git but must exist in the installed folder. Verify with `node scripts/standalone-extension-test.mjs`, which uses synthetic image OCR and a simulated provider form, not live clinical calculation.
+
+
+## Screenshot helper case workflow
+
+Version 0.7.0 shows its build date. Use Add / replace screenshot for another image from the current patient. Existing entries, selected lenses, targets and identification details are retained. Blank measurements are populated and conflicting readings appear beside the current value with a Use action. New case clears the current inputs, source images and transfer history.
+
+Additional lens and target calculations stay in the current case. Successful transfers appear under Opened calculations. Retrying a partial batch sends only the remaining requests. Editing inputs discards a pending retry snapshot. Clicking a closed calculation removes its history entry so it can be opened again.
+
+Per-eye readiness links focus missing or invalid measurements. View source opens the original image crop where coordinates are available and the full source otherwise. Differing numeric OCR readings are displayed beside the field. Screenshots and case history remain in memory for the helper tab.
+
+GitHub checks build the extension and run screenshot and workflow browser tests using Playwright Chromium.

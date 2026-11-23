@@ -19,12 +19,13 @@ const extraCases=[
  [process.env.IOLMASTER_MISSING_AL,['','43.54','44.20','22.69','43.73','44.42'],['3.15','5.56','12.0','3.19','4.71','12.1']],
  [process.env.LENSTAR_RADIUS_REPORT,['27.82','42.77','43.65','27.93','43.40','43.66'],['3.99','4.22','12.72','3.71','4.46','12.86']]
 ].filter(([file])=>file);
-const ext=resolve('extension/barrett');const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'barrett-styles-')),{channel:'msedge',headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
+const ext=resolve('extension/barrett');const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'barrett-styles-')),{channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
 try{
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const page=await ctx.newPage();await page.goto(`chrome-extension://${new URL(worker.url()).host}/import.html`);
- for(const [name,expected,other] of cases){await page.locator('#file').setInputFiles(resolve(`tests/fixtures/screenshot-styles/${name}.png`));await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
+ for(const [name,expected,other] of cases){await page.locator('#clear').click();await page.locator('#file').setInputFiles(resolve(`tests/fixtures/screenshot-styles/${name}.png`));await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
  const got=await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value));assert.deepEqual(got,expected,name);if(other)assert.deepEqual(await page.locator('[data-field=acd],[data-field=lt],[data-field=wtw]').evaluateAll(xs=>xs.map(x=>x.value)),other,name+' remaining measurements');if(name==='iolmaster-shifted')assert.deepEqual(await page.locator('[data-field=lt]').evaluateAll(xs=>xs.map(x=>x.value)),['5.27','5.12']);if(name==='iolmaster-calculation'||name==='iolmaster-shifted')assert.deepEqual(await page.locator('[data-field=wtw]').evaluateAll(xs=>xs.map(x=>x.value)),['11.6','11.8']);if(name.startsWith('barrett'))assert.deepEqual(await page.locator('#surgeon,#name,#id').evaluateAll(xs=>xs.map(x=>x.value)),['Demo','Sample','123456']);console.log('PASS',name);}
  for(const [file,expected,other] of extraCases){
+  await page.locator('#clear').click();
   await page.locator('#file').setInputFiles(file);
   await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
   assert.deepEqual(await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value)),expected);

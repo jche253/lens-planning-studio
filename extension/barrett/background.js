@@ -31,7 +31,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     }
     if(!opened)throw Error('Calculate was requested, but Universal Formula did not become available. Review the official tab for validation messages. Calculation was not retried.');
    }
-   reply({ok:true,identityCount:result.result.identityCount});
+   reply({ok:true,identityCount:result.result.identityCount,tabId:tab.id});
   }catch(e){reply({ok:false,error:e.message||'Autofill failed. Review the official tab.'});}
   finally{clearTimeout(timer);if(listener)chrome.tabs.onUpdated.removeListener(listener);payload=null;busy=false;}
  })();return true;
