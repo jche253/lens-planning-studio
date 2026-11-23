@@ -69,3 +69,12 @@ Additional lens and target calculations stay in the current case. Successful tra
 Per-eye readiness links focus missing or invalid measurements. View source opens the original image crop where coordinates are available and the full source otherwise. Differing numeric OCR readings are displayed beside the field. Screenshots and case history remain in memory for the helper tab.
 
 GitHub checks build the extension and run screenshot and workflow browser tests using Playwright Chromium.
+
+
+### Recognition and manual correction examples (0.8.0)
+
+Axial length and standard K in recognized biometry tables use repeated numeric crop readings across contrast settings. Missing or conflicting reads get a second-scale retry. A strict majority of valid reads (at least two) is required; unresolved values remain blank with source access. Agreement is not a calibrated accuracy score. Other measurement readers and Barrett-form screenshot extraction retain their existing behavior.
+
+Under Recognition improvements, enable Save manual AL/K corrections locally to retain up to 200 deduplicated numeric examples when a field edit is committed. This is off by default. Only the field, report type, previous numeric reading, numeric alternatives and edited value are stored in this browser profile. Names, identifiers, report text and screenshots are excluded. Export examples for developer analysis and regression tests, or Delete examples to remove them. Nothing is uploaded automatically. This collects feedback for tested OCR improvements; it does not retrain the OCR model or substitute old measurements into new cases. Exported numeric examples alone cannot reconstruct an unreadable image.
+
+Regression checks include the saved report styles and generated 90%-resolution Lenstar/IOLMaster variants. Reduced-resolution tests permit missing readings but reject incorrect populated AL/K values.

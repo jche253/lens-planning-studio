@@ -1,3 +1,4 @@
+import {correctionExample,addCorrection} from '../../app/ocr-corrections.js';
 import {extractIdentity} from '../../app/identity.js';
 import {blank,merge,fields,change} from '../../app/model.js';
 import {readImage} from '../../app/source-reader.js';
@@ -20,6 +21,17 @@ let sourceSequence=0,currentSourceId;
 const manualFields=new Set(),identityEdited=new Set();
 
 const $=s=>document.querySelector(s),escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const correctionStorage='barrett-ocr-corrections-v1';
+let correctionExamples=[];
+try{const saved=JSON.parse(localStorage.getItem(correctionStorage)||'{}');$('#save-corrections').checked=saved.enabled===true;correctionExamples=Array.isArray(saved.examples)?saved.examples.slice(-200):[];}catch{}
+function correctionCount(){$('#correction-count').textContent=correctionExamples.length+' saved examples';}
+function saveCorrections(){try{localStorage.setItem(correctionStorage,JSON.stringify({enabled:$('#save-corrections').checked,examples:correctionExamples}));correctionCount();}catch{status('Correction examples could not be saved locally.',true);}}
+$('#save-corrections').onchange=saveCorrections;
+$('#clear-corrections').onclick=()=>{correctionExamples=[];saveCorrections();};
+$('#export-corrections').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,examples:correctionExamples},null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='ocr-corrections.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+// Save on committed edits (blur/change), not every intermediate keystroke.
+document.addEventListener('change',event=>{const input=event.target;if(!input.dataset.field||!$('#save-corrections').checked)return;const eye=input.closest('[data-side]').dataset.side,field=state.eyes[eye].fields[input.dataset.field];const example=correctionExample({key:input.dataset.field,value:field.value,source:field.source});if(example){correctionExamples=addCorrection(correctionExamples,example);saveCorrections();}});
+correctionCount();
 function status(text,error=false){$('#status').textContent=text;$('#status').setAttribute('role',error?'alert':'status');}
 function lock(value){busy=value;document.querySelectorAll('input,select,button').forEach(el=>el.disabled=value);}
 function reset(){epoch++;manualFields.clear();identityEdited.clear();currentSourceId=null;pending=[];completed.clear();conflicts.clear();for(const url of sources.values())URL.revokeObjectURL(url);sources.clear();$('#retry').hidden=true;$('#completed').innerHTML='';$('#completed-panel').hidden=true;$('#upload-label').textContent='Choose screenshot';state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();}
@@ -111,7 +123,7 @@ async function importFile(file){
   const read=await readImage(file);if(ticket!==epoch){URL.revokeObjectURL(url);return;}
 
   const parsed=read.columns?extractBiometricLayout(read.columns):extractText(read.text);
-  if(!parsed.items.length){URL.revokeObjectURL(url);status('No measurements could be read. Current case retained.',true);return;}
+  if(!parsed.items.length&&!parsed.unresolved?.length){URL.revokeObjectURL(url);status('No measurements could be read. Current case retained.',true);return;}
   sources.set(sourceId,url);currentSourceId=sourceId;previewURL=url;$('#preview').src=url;$('#preview').hidden=false;
   $('#upload-label').textContent='Add / replace screenshot';
   state.sourceObservations=parsed.observations||[];
@@ -120,6 +132,8 @@ async function importFile(file){
   parsed.warnings.push(...person.warnings);
   if(!read.columns&&/pseudophakic|aphakic/i.test(read.text))state.sourceObservations.push({eye:'Source',label:'Unresolved source lens status',value:'Aphakic/pseudophakic noted; laterality was not identified. Review the screenshot.'});
   if(firstImport&&read.barrettInputs){for(const sc of state.scenarios){const target=read.barrettInputs.targets[sc.eye];if(target!==undefined)sc.target=target;if(read.barrettInputs.constant)sc.constant=read.barrettInputs.constant;}parsed.warnings.push('Barrett input form: verify the selected lens matches the source A-constant.');}
+  for(const item of parsed.unresolved||[]){const field=state.eyes[item.eye].fields[item.key];if(!field.value&&!manualFields.has(item.eye+'.'+item.key))field.source={...item.source,sourceId};}
+  for(const eye of ['OD','OS'])for(const key of ['al','k1','k2']){const field=state.eyes[eye].fields[key];if(!field.value&&!field.source)field.source={sourceId,layout:read.columns?.find(c=>c.eye===eye)?.layout||'other',originalText:'',candidates:[]};}
   const imported=annotateAcdDefinitions(parsed.items,read).map(item=>({...item,source:{...item.source,sourceId}}));
   const keptEmpty=imported.filter(item=>manualFields.has(item.eye+'.'+item.key)&&state.eyes[item.eye].fields[item.key].value==='');
   const incomingConflicts=[...merge(state,imported.filter(item=>!keptEmpty.includes(item))),...keptEmpty];

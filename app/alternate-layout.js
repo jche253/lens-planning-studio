@@ -1,3 +1,4 @@
+import {readNumberCrop,validReading} from './ocr-number.js';
 // Read labeled cells in the compact IOLMaster and Lenstar layouts.
 export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,type){
  const split=Math.round(((pair[0].bbox.x0+pair[0].bbox.x1)+(pair[1].bbox.x0+pair[1].bbox.x1))/4),columns=[];
@@ -28,6 +29,19 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
    }
   }
 
+  const required=type==='lenstar'&&rows.some(r=>r.words.some(w=>/^\s*R[12](?=\[|$)/i.test(w.text)))?['AL','R1','R2']:['AL','K1','K2'];
+  const hasLabel=(row,label)=>row.words.some(w=>new RegExp('^\\s*'+label+'(?=[.:\\[\\s]|$)','i').test(w.text));
+  const missing=required.filter(label=>!rows.some(row=>hasLabel(row,label)));
+  if(missing.length){
+   const retry=document.createElement('canvas');retry.width=canvas.width;retry.height=canvas.height;
+   const ctx=retry.getContext('2d');ctx.drawImage(canvas,0,0);const pixels=ctx.getImageData(0,0,retry.width,retry.height);
+   for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<175?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}ctx.putImageData(pixels,0,0);
+   await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+   const result=await worker.recognize(retry,{rectangle:{left,top,width,height:bottom-top}},{text:true,blocks:true});
+   const retryRows=(result.data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines));
+   for(const label of missing)rows.push(...retryRows.filter(row=>hasLabel(row,label)));
+  }
+
   const cells={};
   for(const [label,key]of [['AL','al'],['ACD','acd'],['LT','lt'],['WTW','wtw'],['K1','k1'],['K2','k2']]){
    // Tesseract may retain leading spaces in labels and read the radius decimal
@@ -50,6 +64,15 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
     for(const symbol of chars){if(pos>=begin&&pos<end)chosen.push(symbol.bbox);pos+=symbol.text.length;}
     offset+=word.text.length+1;
    }
+   if(['al','k1','k2'].includes(key)){
+   let result={value:'',region:null,candidates:validReading(key,match[1])?[match[1]]:[],agreement:'uncertain'};
+   if(chosen.length){
+    const x=Math.min(...chosen.map(b=>b.x0))/scale-1,y=Math.min(...chosen.map(b=>b.y0))/scale-2;
+    const width=(Math.max(...chosen.map(b=>b.x1))/scale-x)+1,height=(Math.max(...chosen.map(b=>b.y1))/scale-y)+2;
+    result=await readNumberCrop(worker,bitmap,{x,y,width,height},key,match[1],type);
+   }
+   cells[key]={...result,originalLine:joined};
+   }else{
    let value=match[1],region=null;
    const candidates=new Set();
    let selected=false;
@@ -75,6 +98,7 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
    }
    if(/^\d+\.\d{1,2}$/.test(value))candidates.add(String(Number(value)));
    cells[key]={value,region,originalLine:joined,candidates:[...candidates]};
+   }
   }
   columns.push({eye,text:data.text,cells,header:eye,layout:type});
  }

@@ -1,6 +1,6 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 const cases=[
@@ -22,8 +22,21 @@ const extraCases=[
 const ext=resolve('extension/barrett');const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'barrett-styles-')),{channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
 try{
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const page=await ctx.newPage();await page.goto(`chrome-extension://${new URL(worker.url()).host}/import.html`);
- for(const [name,expected,other] of cases){await page.locator('#clear').click();await page.locator('#file').setInputFiles(resolve(`tests/fixtures/screenshot-styles/${name}.png`));await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
+ for(const [name,expected,other] of (process.env.OCR_STRESS_ONLY?[]:cases)){await page.locator('#clear').click();await page.locator('#file').setInputFiles(resolve(`tests/fixtures/screenshot-styles/${name}.png`));await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
  const got=await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value));assert.deepEqual(got,expected,name);if(other)assert.deepEqual(await page.locator('[data-field=acd],[data-field=lt],[data-field=wtw]').evaluateAll(xs=>xs.map(x=>x.value)),other,name+' remaining measurements');if(name==='iolmaster-shifted')assert.deepEqual(await page.locator('[data-field=lt]').evaluateAll(xs=>xs.map(x=>x.value)),['5.27','5.12']);if(name==='iolmaster-calculation'||name==='iolmaster-shifted')assert.deepEqual(await page.locator('[data-field=wtw]').evaluateAll(xs=>xs.map(x=>x.value)),['11.6','11.8']);if(name.startsWith('barrett'))assert.deepEqual(await page.locator('#surgeon,#name,#id').evaluateAll(xs=>xs.map(x=>x.value)),['Demo','Sample','123456']);console.log('PASS',name);}
+ // Generated reduced-resolution variants never overwrite the saved source fixtures.
+ for(const name of ['lenstar-radius','iolmaster-missing-od-al']){
+  const expected=cases.find(c=>c[0]===name)[1];
+  const base64=(await readFile(resolve(`tests/fixtures/screenshot-styles/${name}.png`))).toString('base64');
+  const reduced=await page.evaluate(async base64=>{const img=new Image();img.src='data:image/png;base64,'+base64;await img.decode();const c=document.createElement('canvas');c.width=Math.round(img.width*.9);c.height=Math.round(img.height*.9);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/png').split(',')[1];},base64);
+  await page.locator('#clear').click();await page.locator('#file').setInputFiles({name:name+'-reduced.png',mimeType:'image/png',buffer:Buffer.from(reduced,'base64')});
+  await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
+  const values=await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value));
+  // Blanks are acceptable under degradation; silently wrong populated values are not.
+  values.forEach((value,i)=>{if(value)assert.equal(Number(value),Number(expected[i]),name+' reduced field '+i);});
+  assert.ok(values.filter(Boolean).length>=(name==='lenstar-radius'?4:1),name+' reduced minimum recognition');
+  console.log('PASS',name,'90% resolution',values.filter(Boolean).length,'fields read');
+ }
  for(const [file,expected,other] of extraCases){
   await page.locator('#clear').click();
   await page.locator('#file').setInputFiles(file);

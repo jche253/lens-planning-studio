@@ -18,7 +18,7 @@ try{
  await page.waitForFunction(()=>!document.querySelector('#file').disabled,{timeout:60000});
  console.log('OCR status:',await page.locator('#status').textContent());assert.doesNotMatch(await page.locator('#status').textContent(),/Could not read/);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');assert.equal(await page.locator('[data-side=OS] [data-field=k2]').inputValue(),'44.00');
  assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Manual Physician');
- assert.match(await page.locator('#build-info').textContent(),/0\.7\.0/);
+ assert.match(await page.locator('#build-info').textContent(),/0\.8\.0/);
  assert.ok(await page.locator('#include-identity').isChecked());
  await page.locator('#include-identity').uncheck();
  await ctx.setOffline(false);
@@ -60,7 +60,15 @@ try{
  await page.locator('[data-eye=OU]').click();
  assert.match(await page.locator('#status').textContent(),/already open/);
  assert.equal(ctx.pages().length,previousTabs);
+ await page.getByText('Recognition improvements',{exact:true}).click();
+ await page.locator('#save-corrections').check();
  await page.locator('[data-side=OD] [data-field=k1]').fill('43.50');
+ await page.locator('[data-side=OD] [data-field=k1]').blur();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('barrett-ocr-corrections-v1')));
+ assert.ok(saved.examples.some(e=>e.key==='k1'&&e.corrected==='43.50'));
+ assert.doesNotMatch(JSON.stringify(saved),/Manual Physician|Edited|001234|originalLine|sourceId/);
+ const download=page.waitForEvent('download');await page.locator('#export-corrections').click();assert.equal((await download).suggestedFilename(),'ocr-corrections.json');
+
  await page.locator('#id').fill('');
  await page.locator('[data-side=OD] [data-field=acd]').fill('');
  await page.locator('#file').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:png});
@@ -84,5 +92,7 @@ try{
   await page.evaluate(({base64,mode})=>{const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],'synthetic.png',{type:'image/png'}));if(mode==='paste')document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));else document.querySelector('#drop').dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}));},{base64:png.toString('base64'),mode});
   await page.waitForFunction(()=>!document.querySelector('#file').disabled);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');
  }
+ const reopened=await ctx.newPage();await reopened.goto(`chrome-extension://${id}/import.html`);assert.equal(await reopened.locator('#save-corrections').isChecked(),true);assert.notEqual(await reopened.locator('#correction-count').textContent(),'0 saved examples');await reopened.close();
+ await page.locator('#clear-corrections').click();assert.equal(await page.locator('#correction-count').textContent(),'0 saved examples');
  console.log('PASS extension: OCR, readiness, preserved edits, source viewer, batch retry, additional calculations, identity transfer and new case');
 }finally{await ctx.close();}

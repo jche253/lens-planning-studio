@@ -1,0 +1,49 @@
+import {fields} from './model.js';
+export function validReading(key,value){
+ const range=fields[key];
+ return Boolean(range&&/^\d+\.\d{1,2}$/.test(value)&&Number(value)>=range[2]&&Number(value)<=range[3]);
+}
+// Agreement is evidence, not a calibrated confidence score. Never repair decimals.
+export function chooseReading(key,readings){
+ const valid=readings.filter(value=>validReading(key,value)),votes=new Map();
+ for(const value of valid){const n=String(Number(value));votes.set(n,(votes.get(n)||0)+1);}
+ const ranked=[...votes].sort((a,b)=>b[1]-a[1]);
+ const candidates=ranked.map(([value])=>value);
+ const winner=ranked[0];
+ const agreed=winner&&winner[1]>=2&&winner[1]>valid.length/2;
+ const value=agreed?valid.filter(v=>Number(v)===Number(winner[0])).sort((a,b)=>b.length-a.length)[0]:'';
+ return {value,candidates,agreement:agreed?'agreement':'uncertain'};
+}
+export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=''){
+ const readings=validReading(key,initial)?[initial]:[];
+ const crop=document.createElement('canvas'),ctx=crop.getContext('2d');
+ await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.'});
+ async function pass(scale,threshold,smooth=true){
+  crop.width=Math.ceil(region.width*scale)+40;crop.height=Math.ceil(region.height*scale)+40;
+  ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.imageSmoothingEnabled=smooth;
+  ctx.drawImage(bitmap,region.x,region.y,region.width,region.height,20,20,region.width*scale,region.height*scale);
+  if(threshold){const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<threshold?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}ctx.putImageData(pixels,0,0);}
+  let reading=(await worker.recognize(crop)).data.text.trim();
+  if(layout==='modern'&&['k1','k2'].includes(key)&&/^\d{2}\.\d{2}0$/.test(reading))reading=reading.slice(0,-1);
+  readings.push(reading);
+ }
+ for(const threshold of [0,175,200,225])await pass(5,threshold);
+ // Retry only fields with missing/competing readings, at a second scale.
+ let result=chooseReading(key,readings);
+ if(!result.value||result.candidates.length>1||readings.filter(v=>validReading(key,v)).length<3){
+  const start=readings.length;
+  for(const threshold of [0,175])await pass(7,threshold);
+  const secondScale=readings.slice(start).filter(v=>validReading(key,v));
+  result=chooseReading(key,readings);
+  // A majority at one scale must not overrule a contradictory second scale.
+  if(result.value&&secondScale.length&&!secondScale.some(v=>Number(v)===Number(result.value)))result={...result,value:'',agreement:'uncertain'};
+  if(!result.value&&!secondScale.length){
+   for(const threshold of [0,175])await pass(5,threshold,false);
+   result=chooseReading(key,readings);
+  }
+ }
+ // Keep printed precision when the full-row reading agrees numerically.
+ if(result.value&&validReading(key,initial)&&Number(initial)===Number(result.value)&&initial.length>result.value.length)result.value=initial;
+ if(result.value&&validReading(key,initial)&&Number(initial)!==Number(result.value)){result={...result,value:'',candidates:[...new Set([...result.candidates,String(Number(initial))])],agreement:'uncertain'};}
+ return {...result,region,readings};
+}

@@ -1,3 +1,4 @@
+import {readNumberCrop} from './ocr-number.js';
 import {readBarrettScreenshot} from './barrett-screenshot.js';
 import {readAlternateLayout} from './alternate-layout.js';
 import {createWorker} from 'tesseract.js';
@@ -57,6 +58,8 @@ export async function readImage(blob){
      const number=row&&(key==='wtw'?columnWords.filter(w=>sameRow(w,row)&&w.bbox.x0>row.bbox.x1&&/\d/.test(w.text)).sort((a,b)=>a.bbox.x0-b.bbox.x0)[0]:columnWords.find(w=>sameRow(w,row)&&Math.abs(w.bbox.x0-anchor.bbox.x0)<12*scale));
      if(!number)continue;
      const box={x:((key==='wtw'?number:anchor).bbox.x0/scale)-1,y:(number.bbox.y0/scale)-2.5,width:(anchor.bbox.x1-anchor.bbox.x0)/scale*(key==='wtw'?.8:1)+4,height:(number.bbox.y1-number.bbox.y0)/scale+5};
+     if(['al','k1','k2'].includes(key))cells[key]=await readNumberCrop(worker,bitmap,box,key,number.text);
+     else{
      const crop=document.createElement('canvas');crop.width=Math.ceil(box.width*5)+40;crop.height=Math.ceil(box.height*5)+40;
      const ctx=crop.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,box.x,box.y,box.width,box.height,20,20,box.width*5,box.height*5);
      const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<200?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}ctx.putImageData(pixels,0,0);
@@ -67,6 +70,7 @@ export async function readImage(blob){
       value=(await worker.recognize(crop)).data.text.trim();
      }
      cells[key]={value,region:box};
+     }
     }
     await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
     const readWTW=t=>t.match(/\bWTW\s+(\d+\.\d+)\s*mm\b/i)?.[1];
