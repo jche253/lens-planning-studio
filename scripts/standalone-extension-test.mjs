@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';import assert from 'node:assert/strict';import {mkdtemp} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
+import {testContributions} from './contribution-test-helpers.mjs';
 const path=resolve('extension/barrett');
 const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'standalone-barrett-')),{channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:[`--disable-extensions-except=${path}`,`--load-extension=${path}`]});
 try{
@@ -18,7 +19,7 @@ try{
  await page.waitForFunction(()=>!document.querySelector('#file').disabled,{timeout:60000});
  console.log('OCR status:',await page.locator('#status').textContent());assert.doesNotMatch(await page.locator('#status').textContent(),/Could not read/);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');assert.equal(await page.locator('[data-side=OS] [data-field=k2]').inputValue(),'44.00');
  assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Manual Physician');
- assert.match(await page.locator('#build-info').textContent(),/0\.8\.0/);
+ assert.match(await page.locator('#build-info').textContent(),/0\.11\.0/);
  assert.ok(await page.locator('#include-identity').isChecked());
  await page.locator('#include-identity').uncheck();
  await ctx.setOffline(false);
@@ -94,5 +95,6 @@ try{
  }
  const reopened=await ctx.newPage();await reopened.goto(`chrome-extension://${id}/import.html`);assert.equal(await reopened.locator('#save-corrections').isChecked(),true);assert.notEqual(await reopened.locator('#correction-count').textContent(),'0 saved examples');await reopened.close();
  await page.locator('#clear-corrections').click();assert.equal(await page.locator('#correction-count').textContent(),'0 saved examples');
+ await testContributions(page,ctx,`chrome-extension://${id}/import.html`);
  console.log('PASS extension: OCR, readiness, preserved edits, source viewer, batch retry, additional calculations, identity transfer and new case');
 }finally{await ctx.close();}

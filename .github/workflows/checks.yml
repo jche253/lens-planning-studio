@@ -26,3 +26,7 @@ jobs:
       - run: node scripts/standalone-extension-test.mjs
         env:
           BROWSER_CHANNEL: chromium
+
+      - run: node scripts/drive-portal-test.mjs
+        env:
+          BROWSER_CHANNEL: chromium

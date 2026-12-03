@@ -1,0 +1,140 @@
+export const contributionURL='https://script.google.com/macros/s/AKfycbwGRd-d5_bIdTaNFZX4MUFMcp77_JznqMDEdeT8mIlI_db2TCY_q-JoXqlbPRFcsAlRcg/exec';
+const origins=['https://script.google.com/*','https://script.googleusercontent.com/*'];
+const storageKey='barrett-contribution-v1';
+
+// Only the standalone extension page calls this module. No content-script relay.
+export function initContributions(getSource){
+ const $=id=>document.getElementById(id);
+ const dialog=$('contribution-dialog'),canvas=$('contribution-source'),preview=$('contribution-preview');
+ function readSettings(){try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');return saved.enabled===true&&/^[a-f0-9]{64}$/.test(saved.token||'')?saved:{};}catch{return {};}}
+ let settings=readSettings(),image,selection,staged,source,dragStart,sending=false,revision=0;
+ $('contribution-enabled').checked=settings.enabled===true;
+ $('contribution-token').value=settings.token||'';
+ const message=(text)=>{$('contribution-status').textContent=text;};
+ function refresh(){
+  $('contribute').hidden=!settings.enabled;
+  $('contribute').disabled=!getSource()||sending;
+  $('contribution-token').disabled=settings.enabled===true||sending;
+  $('contribution-enabled').disabled=sending;
+  $('contribution-send').disabled=!staged||sending||!settings.enabled;
+  $('contribution-close').disabled=sending;
+ }
+ function discard(){revision++;image=null;source=null;selection=null;staged=null;dragStart=null;preview.removeAttribute('src');preview.hidden=true;canvas.width=1;canvas.height=1;}
+ function invalidate(){discard();if(dialog.open)dialog.close();refresh();}
+ window.addEventListener('storage',event=>{
+  if(event.key!==storageKey&&event.key!==null)return;
+  settings=readSettings();$('contribution-enabled').checked=settings.enabled===true;$('contribution-token').value=settings.token||'';
+  if(!sending)invalidate();
+  message(settings.enabled?'Contributions enabled on this computer.':'Contributions turned off in another tab. No new uploads will be sent.');
+ });
+ $('contribution-enabled').onchange=async()=>{
+  if(!$('contribution-enabled').checked){
+   settings={};localStorage.removeItem(storageKey);$('contribution-token').value='';invalidate();
+   message('Contributions off. The access code was removed from this computer. Previously sent examples remain with the owner.');
+   try{await chrome.permissions.remove({origins});}catch{}
+   return;
+  }
+  let token=$('contribution-token').value.trim();
+  if(token&&!/^[a-f0-9]{64}$/.test(token)){$('contribution-enabled').checked=false;message('Check the access code or clear it for automatic enrollment.');return;}
+  $('contribution-enabled').disabled=true;
+  try{
+   // Request optional network access only on this explicit user gesture.
+   const allowed=await chrome.permissions.request({origins});
+   if(!allowed)throw Error('Google connection permission was declined. Contributions remain off.');
+   let label;
+   if(!token){
+    const response=await fetch(contributionURL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'register',optIn:true}),signal:AbortSignal.timeout(30000)});
+    const enrollment=await response.json();
+    if(!response.ok||!enrollment.ok||!/^[a-f0-9]{64}$/.test(enrollment.token||''))throw Error(enrollment.error||'Could not enroll. Try again or use an owner-issued code.');
+    token=enrollment.token;label=enrollment.label;
+   }
+   settings={enabled:true,token,label};localStorage.setItem(storageKey,JSON.stringify(settings));
+   $('contribution-token').value=token;
+   message('Enabled on this computer. Nothing is sent until you select a crop and click Send reviewed crop.');
+  }catch(error){settings={};$('contribution-enabled').checked=false;message(error.message);}
+  refresh();
+ };
+ $('contribute').onclick=async()=>{
+  const current=getSource();if(!settings.enabled||!current||sending)return;
+  discard();const ticket=revision;source=structuredClone(current);
+  $('contribution-result').textContent='Loading screenshot locally...';dialog.showModal();refresh();
+  try{
+   const loaded=new Image();loaded.src=current.url;await loaded.decode();
+   if(ticket!==revision)return;
+   if(loaded.naturalWidth*loaded.naturalHeight>16000000)throw Error('Crop the source image to fewer than 16 million pixels before contributing.');
+   image=loaded;canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;draw();
+   // Reference values must be edited for this crop, never copied from another source.
+   $('contribution-values').replaceChildren();
+   for(const eye of ['OD','OS']){
+    const group=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=eye;group.append(legend);
+    for(const key of ['al','k1','k2']){
+     const label=document.createElement('label'),input=document.createElement('input');
+     label.textContent=key==='al'?'AL (mm)':key.toUpperCase()+' (D)';input.inputMode='decimal';input.dataset.eye=eye;input.dataset.key=key;
+     input.value=current.values?.[eye]?.[key]||'';input.oninput=()=>{if(staged)staged.requestId=crypto.randomUUID();};label.append(input);group.append(label);
+    }
+    $('contribution-values').append(group);
+   }
+   $('contribution-layout').value=current.layout||'Other';
+   $('contribution-result').textContent='Drag over the measurement area. Exclude names, IDs, dates, barcodes and other identifying text.';
+  }catch(error){$('contribution-result').textContent=error.message;}
+ };
+ function draw(){
+  if(!image)return;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+  if(selection){ctx.strokeStyle='#e03d00';ctx.lineWidth=Math.max(2,image.naturalWidth/300);ctx.strokeRect(selection.x,selection.y,selection.width,selection.height);}
+ }
+ function point(event){const r=canvas.getBoundingClientRect();return {x:Math.round(Math.max(0,Math.min(canvas.width,(event.clientX-r.left)*canvas.width/r.width))),y:Math.round(Math.max(0,Math.min(canvas.height,(event.clientY-r.top)*canvas.height/r.height)))};}
+ canvas.onpointerdown=event=>{if(!image||sending)return;event.preventDefault();dragStart=point(event);selection=null;staged=null;preview.hidden=true;canvas.setPointerCapture(event.pointerId);refresh();};
+ canvas.onpointermove=event=>{if(!dragStart||sending)return;const p=point(event);selection={x:Math.min(p.x,dragStart.x),y:Math.min(p.y,dragStart.y),width:Math.abs(p.x-dragStart.x),height:Math.abs(p.y-dragStart.y)};draw();};
+ canvas.onpointerup=()=>{if(!dragStart)return;dragStart=null;prepare();};
+ canvas.onpointercancel=()=>{dragStart=null;selection=null;staged=null;preview.hidden=true;draw();refresh();};
+ function prepare(){
+  staged=null;
+  try{
+   if(!selection||selection.width<8||selection.height<8)throw Error('Select a larger measurement crop.');
+   const crop=document.createElement('canvas');crop.width=selection.width;crop.height=selection.height;
+   crop.getContext('2d').drawImage(image,selection.x,selection.y,selection.width,selection.height,0,0,crop.width,crop.height);
+   const data=crop.toDataURL('image/png'),base64=data.split(',')[1];
+   if(base64.length>Math.ceil(2097152/3)*4)throw Error('Choose a smaller crop (maximum PNG size 2 MB).');
+   staged={requestId:crypto.randomUUID(),image:{mime:'image/png',base64}};
+   preview.src=data;preview.hidden=false;
+   $('contribution-result').textContent='This preview is exactly what will be sent. Leave reference measurements blank when they are outside this crop.';
+  }catch(error){preview.hidden=true;$('contribution-result').textContent=error.message;}
+  refresh();
+ }
+ // Keyboard alternative to drawing a crop; coordinates are source-image pixels.
+ $('contribution-apply-crop').onclick=()=>{
+  if(!image||sending)return;
+  const [x,y,width,height]=['x','y','width','height'].map(k=>Number($('contribution-'+k).value));
+  if(![x,y,width,height].every(Number.isInteger)||x<0||y<0||width<8||height<8||x+width>canvas.width||y+height>canvas.height){$('contribution-result').textContent='Enter crop coordinates within the source image.';return;}
+  selection={x,y,width,height};draw();prepare();
+ };
+ $('contribution-layout').onchange=()=>{if(staged)staged.requestId=crypto.randomUUID();};
+ $('contribution-close').onclick=()=>{if(!sending){discard();dialog.close();refresh();}};
+ dialog.addEventListener('cancel',event=>{if(sending)event.preventDefault();else{discard();refresh();}});
+ $('contribution-send').onclick=async()=>{
+  if(!staged||sending||!settings.enabled)return;
+  const saved=readSettings();
+  if(!saved.enabled||saved.token!==settings.token){settings=saved;invalidate();message('Contribution settings changed. Open the crop again.');return;}
+  const values={OD:{},OS:{}};
+  for(const input of $('contribution-values').querySelectorAll('input')){
+   const v=input.value.trim(),range=input.dataset.key==='al'?[15,40]:[25,65];
+   if(v&&(!/^\d{1,2}(?:\.\d{1,2})?$/.test(v)||Number(v)<range[0]||Number(v)>range[1])){$('contribution-result').textContent='Check the reference AL/K values, or leave them blank.';return;}
+   if(v)values[input.dataset.eye][input.dataset.key]=v;
+  }
+  const request={...staged,token:settings.token,attested:true,layout:$('contribution-layout').value,values};
+  sending=true;dialog.querySelectorAll('input,select,button').forEach(el=>el.disabled=true);refresh();
+  $('contribution-result').textContent='Sending reviewed crop...';
+  try{
+   if(!await chrome.permissions.contains({origins}))throw Error('Google connection permission is missing. Turn contributions off and enable them again.');
+   const response=await fetch(contributionURL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(request),credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
+   if(!response.ok)throw Error('The contribution service is unavailable. Retry this same crop later.');
+   let result;try{result=await response.json();}catch{throw Error('The contribution service needs updating. Contact the owner.');}
+   if(!result.ok)throw Error(result.error||'Upload failed. Retry this same crop.');
+   if(!/^[a-f0-9]{32}$/.test(result.receipt||''))throw Error('No valid receipt returned. Retry this same crop.');
+   $('contribution-result').textContent='Saved. Receipt: '+result.receipt;message('Last contribution saved. Receipt: '+result.receipt);discard();
+  }catch(error){$('contribution-result').textContent=error.name==='TimeoutError'?'No receipt yet. Retry this same crop; duplicate uploads are prevented.':error.message;}
+  finally{sending=false;dialog.querySelectorAll('input,select,button').forEach(el=>el.disabled=false);refresh();}
+ };
+ if(settings.enabled)message('Enabled on this computer. Select a crop and click Send reviewed crop to contribute.');
+ refresh();return {refresh,invalidate,isOpen:()=>dialog.open};
+}

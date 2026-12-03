@@ -11,3 +11,6 @@ output/
 
 extension/barrett/ui/
 extension/barrett/ocr/
+
+# Local original screenshots may contain patient information.
+/local-screenshot-archive/

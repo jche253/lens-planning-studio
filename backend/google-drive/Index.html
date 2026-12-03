@@ -1,0 +1,44 @@
+<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{font:16px system-ui;max-width:760px;margin:30px auto;padding:20px;color:#203b4d}label{display:block;margin:12px 0}input,select,button{padding:9px}input:not([type=checkbox]):not([type=file]){width:95%}button{background:#2c7078;color:white;border:0;border-radius:6px;cursor:pointer}img{max-width:100%;max-height:60vh}fieldset{margin:12px 0}small,p{line-height:1.5}#status{padding:12px;background:#edf4f6}.eyes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+</style></head><body><h1>Contribute a biometry example</h1>
+<p>For synthetic or verified de-identified examples only. This personal Drive collection is not approved for patient-identifiable information. Uploading does not train or change the extension automatically.</p>
+<label>Contributor token<input id="token" type="password" autocomplete="off"></label>
+<label>Choose a screenshot<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<img id="preview" alt="Exact image that will be uploaded" hidden>
+<label>Report style<select id="layout"><option>Lenstar</option><option>IOLMaster</option><option>Barrett form</option><option>Other</option></select></label>
+<details><summary>Reference measurements (optional)</summary><p>Enter the correct printed values for this image only. Leave missing measurements blank.</p><div id="eyes" class="eyes"></div></details>
+<label><input id="confirm" type="checkbox"> I reviewed this entire image. It is synthetic or verified de-identified, with no patient-identifying information.</label>
+<p>Check names, IDs, dates, barcodes and identifying text. This page removes image metadata but does not redact visible content. If unsure, do not upload.</p>
+<button id="upload" disabled>Upload this example</button><p id="status" role="status">Nothing is uploaded until you click Upload.</p>
+<script>
+let image=null,requestId=null,reading=false,sending=false,sequence=0;
+const $=id=>document.getElementById(id);
+for(const eye of ['OD','OS']){const box=document.createElement('fieldset');box.innerHTML='<legend>'+eye+'</legend>'+['al','k1','k2'].map(key=>'<label>'+({al:'Axial length (mm)',k1:'K1 (D)',k2:'K2 (D)'}[key])+'<input inputmode="decimal" data-eye="'+eye+'" data-key="'+key+'"></label>').join('');$('eyes').append(box);}
+function ready(){$('upload').disabled=!image||!$('confirm').checked||reading||sending||!$('token').value.trim();}
+$('confirm').onchange=ready;$('token').oninput=ready;
+for(const input of [...document.querySelectorAll('[data-key]'),$('layout')])input.addEventListener('input',()=>{if(image)requestId=crypto.randomUUID();});
+$('file').onchange=async()=>{
+ for(const input of document.querySelectorAll('[data-key]'))input.value='';
+ const ticket=++sequence;reading=true;image=null;requestId=null;$('confirm').checked=false;$('preview').hidden=true;ready();
+ try{
+  const file=$('file').files[0];if(!file)return;
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>10000000)throw Error('Choose an image under 10 MB.');
+  const bitmap=await createImageBitmap(file);
+  if(bitmap.width*bitmap.height>16000000){bitmap.close();throw Error('Image dimensions are too large.');}
+  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);bitmap.close();
+  const data=canvas.toDataURL('image/png');const base64=data.split(',')[1];
+  if(base64.length>Math.ceil(2097152/3)*4)throw Error('The PNG copy exceeds 2 MB. Crop the measurement area before uploading.');
+  if(ticket!==sequence)return;
+  image={mime:'image/png',base64};requestId=crypto.randomUUID();$('preview').src=data;$('preview').hidden=false;
+  $('status').textContent='Review the image above. The original filename and metadata will not be sent.';
+ }catch(e){if(ticket===sequence)$('status').textContent=e.message;}
+ finally{if(ticket===sequence){reading=false;ready();}}
+};
+$('upload').onclick=()=>{
+ if(!image||!$('confirm').checked||sending||reading)return;
+ const values={OD:{},OS:{}};for(const input of document.querySelectorAll('[data-key]'))values[input.dataset.eye][input.dataset.key]=input.value.trim();
+ sending=true;document.querySelectorAll('input,select').forEach(el=>el.disabled=true);ready();$('status').textContent='Uploading this example...';
+ function finish(result){sending=false;document.querySelectorAll('input,select').forEach(el=>el.disabled=false);if(result&&result.ok){$('status').textContent='Saved. Receipt: '+result.receipt;image=null;$('file').value='';$('preview').removeAttribute('src');$('preview').hidden=true;$('confirm').checked=false;for(const input of document.querySelectorAll('[data-key]'))input.value='';}else $('status').textContent=result?.error||'Upload failed. You can retry.';ready();}
+ google.script.run.withSuccessHandler(finish).withFailureHandler(()=>finish({error:'Could not contact the owner. Retry shortly.'})).uploadContribution({token:$('token').value.trim(),attested:true,requestId,image,layout:$('layout').value,values});
+};
+</script></body></html>

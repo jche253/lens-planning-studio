@@ -1,3 +1,4 @@
+import {initContributions} from './contributions.js';
 import {correctionExample,addCorrection} from '../../app/ocr-corrections.js';
 import {extractIdentity} from '../../app/identity.js';
 import {blank,merge,fields,change} from '../../app/model.js';
@@ -32,9 +33,23 @@ $('#export-corrections').onclick=()=>{const url=URL.createObjectURL(new Blob([JS
 // Save on committed edits (blur/change), not every intermediate keystroke.
 document.addEventListener('change',event=>{const input=event.target;if(!input.dataset.field||!$('#save-corrections').checked)return;const eye=input.closest('[data-side]').dataset.side,field=state.eyes[eye].fields[input.dataset.field];const example=correctionExample({key:input.dataset.field,value:field.value,source:field.source});if(example){correctionExamples=addCorrection(correctionExamples,example);saveCorrections();}});
 correctionCount();
+const contributions=initContributions(()=>{
+ if(!previewURL)return null;
+ const values={OD:{},OS:{}};let layout='Other';
+ for(const eye of ['OD','OS'])for(const key of ['al','k1','k2']){
+  const field=state.eyes[eye].fields[key];
+  if(field.source?.sourceId!==currentSourceId)continue;
+  values[eye][key]=field.value;
+  const detected=field.source?.layout||'';
+  if(/lenstar/i.test(detected))layout='Lenstar';
+  else if(/iolmaster/i.test(detected))layout='IOLMaster';
+  else if(/barrett/i.test(detected))layout='Barrett form';
+ }
+ return {url:previewURL,values,layout};
+});
 function status(text,error=false){$('#status').textContent=text;$('#status').setAttribute('role',error?'alert':'status');}
-function lock(value){busy=value;document.querySelectorAll('input,select,button').forEach(el=>el.disabled=value);}
-function reset(){epoch++;manualFields.clear();identityEdited.clear();currentSourceId=null;pending=[];completed.clear();conflicts.clear();for(const url of sources.values())URL.revokeObjectURL(url);sources.clear();$('#retry').hidden=true;$('#completed').innerHTML='';$('#completed-panel').hidden=true;$('#upload-label').textContent='Choose screenshot';state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();}
+function lock(value){busy=value;document.querySelectorAll('input,select,button').forEach(el=>el.disabled=value);if(!value)contributions.refresh();}
+function reset(){contributions.invalidate();epoch++;manualFields.clear();identityEdited.clear();currentSourceId=null;pending=[];completed.clear();conflicts.clear();for(const url of sources.values())URL.revokeObjectURL(url);sources.clear();$('#retry').hidden=true;$('#completed').innerHTML='';$('#completed-panel').hidden=true;$('#upload-label').textContent='Choose screenshot';state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();contributions.refresh();}
 function render(){
  const s=state.scenarios[0],ref=barrettConstantReference(s.lens);
  $('#shared-lens').innerHTML=`<legend>Lens for both eyes</legend>
@@ -112,7 +127,7 @@ document.addEventListener('click',async event=>{
 });
 $('#close-source').onclick=()=>$('#source-dialog').close();
 async function importFile(file){
- if(busy||!file)return;
+ if(busy||!file||contributions.isOpen())return;
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){status('Choose a PNG, JPEG or WebP screenshot.',true);return;}
  if(file.size>20_000_000){status('Maximum screenshot size is 20 MB.',true);return;}
  const firstImport=!previewURL;
@@ -124,7 +139,7 @@ async function importFile(file){
 
   const parsed=read.columns?extractBiometricLayout(read.columns):extractText(read.text);
   if(!parsed.items.length&&!parsed.unresolved?.length){URL.revokeObjectURL(url);status('No measurements could be read. Current case retained.',true);return;}
-  sources.set(sourceId,url);currentSourceId=sourceId;previewURL=url;$('#preview').src=url;$('#preview').hidden=false;
+  contributions.invalidate();sources.set(sourceId,url);currentSourceId=sourceId;previewURL=url;$('#preview').src=url;$('#preview').hidden=false;
   $('#upload-label').textContent='Add / replace screenshot';
   state.sourceObservations=parsed.observations||[];
   const person=extractIdentity(read.identityText||read.text);

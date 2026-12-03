@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Planning - Barrett Autofill",
-  "version": "0.8.0",
+  "version": "0.11.0",
   "description": "User-triggered input transfer for internal use. Fills inputs, calculates and opens Universal Formula when requested. Does not import results.",
   "permissions": [
     "scripting"
@@ -29,6 +29,10 @@
     "default_title": "Import biometry screenshot"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'; img-src 'self' blob: data:; worker-src 'self';"
-  }
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' blob: data:; worker-src 'self';"
+  },
+  "optional_host_permissions": [
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ]
 }

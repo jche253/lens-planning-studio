@@ -7,3 +7,8 @@ body{font:15px system-ui;color:#203b4d;background:#f2f7f9;margin:0}main{max-widt
 input[aria-invalid=true]{border:2px solid #b05b16}
 #source-dialog{max-width:90vw;border:1px solid #a9bec5;border-radius:12px}
 #source-crop{max-width:80vw;max-height:65vh}#close-source{float:right}
+#contribution-dialog{width:min(900px,90vw);max-height:90vh;overflow:auto;border:1px solid #a9bec5;border-radius:12px}
+#contribution-source{display:block;max-width:100%;max-height:45vh;touch-action:none;cursor:crosshair}
+#contribution-preview{display:block;max-width:100%;max-height:35vh;border:2px solid #2c7078;margin:16px 0}
+.contribution-values{display:grid;grid-template-columns:1fr 1fr;gap:12px}.crop-coordinates{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#contribute{display:block;margin-top:12px}#contribution-result{padding:12px;background:#edf4f6}
