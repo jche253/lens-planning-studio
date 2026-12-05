@@ -6,15 +6,23 @@ const storageKey='barrett-contribution-v1';
 export function initContributions(getSource){
  const $=id=>document.getElementById(id);
  const dialog=$('contribution-dialog'),canvas=$('contribution-source'),preview=$('contribution-preview');
- function readSettings(){try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');return saved.enabled===true&&/^[a-f0-9]{64}$/.test(saved.token||'')?saved:{};}catch{return {};}}
- let settings=readSettings(),image,selection,staged,source,dragStart,sending=false,revision=0;
- $('contribution-enabled').checked=settings.enabled===true;
+ function readSettings(){
+  try{
+   const raw=localStorage.getItem(storageKey);
+   if(raw===null)return {enabled:true};
+   const saved=JSON.parse(raw);
+   if(saved.enabled!==true)return {enabled:false};
+   return /^[a-f0-9]{64}$/.test(saved.token||'')?saved:{enabled:true};
+  }catch{return {enabled:false};}
+ }
+ let settings=readSettings(),image,selection,staged,source,dragStart,sending=false,connecting=false,revision=0;
  $('contribution-token').value=settings.token||'';
  const message=(text)=>{$('contribution-status').textContent=text;};
  function refresh(){
   $('contribute').hidden=!settings.enabled;
-  $('contribute').disabled=!getSource()||sending;
-  $('contribution-token').disabled=settings.enabled===true||sending;
+  $('contribute').disabled=!getSource()||sending||connecting;
+  $('contribution-enabled').checked=settings.enabled;
+  $('contribution-token').disabled=!!settings.token||sending||connecting;
   $('contribution-enabled').disabled=sending;
   $('contribution-send').disabled=!staged||sending||!settings.enabled;
   $('contribution-close').disabled=sending;
@@ -28,35 +36,45 @@ export function initContributions(getSource){
   message(settings.enabled?'Contributions enabled on this computer.':'Contributions turned off in another tab. No new uploads will be sent.');
  });
  $('contribution-enabled').onchange=async()=>{
-  if(!$('contribution-enabled').checked){
-   settings={};localStorage.removeItem(storageKey);$('contribution-token').value='';invalidate();
-   message('Contributions off. The access code was removed from this computer. Previously sent examples remain with the owner.');
-   try{await chrome.permissions.remove({origins});}catch{}
-   return;
-  }
-  let token=$('contribution-token').value.trim();
-  if(token&&!/^[a-f0-9]{64}$/.test(token)){$('contribution-enabled').checked=false;message('Check the access code or clear it for automatic enrollment.');return;}
-  $('contribution-enabled').disabled=true;
-  try{
-   // Request optional network access only on this explicit user gesture.
-   const allowed=await chrome.permissions.request({origins});
-   if(!allowed)throw Error('Google connection permission was declined. Contributions remain off.');
-   let label;
+  settings={enabled:$('contribution-enabled').checked};
+  localStorage.setItem(storageKey,JSON.stringify(settings));
+  $('contribution-token').value='';
+  invalidate();
+  if(settings.enabled){message('Choose a measurement crop to contribute.');return;}
+  message('Contributions are off. Previously sent crops remain in the collection.');
+  try{await chrome.permissions.remove({origins});}catch{}
+ };
+ async function connect(ticket){
+  const manualToken=$('contribution-token').value.trim();
+  if(manualToken&&!/^[a-f0-9]{64}$/.test(manualToken))throw Error('Check the access code or clear it for automatic enrollment.');
+  const allowed=await chrome.permissions.request({origins});
+  if(!allowed)throw Error('Google connection permission was declined. Choose Contribute measurement crop to try again.');
+  await navigator.locks.request(storageKey,async()=>{
+   if(ticket!==revision||!readSettings().enabled)return;
+   const saved=readSettings();
+   if(saved.token){settings=saved;return;}
+   let token=manualToken,label;
    if(!token){
     const response=await fetch(contributionURL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'register',optIn:true}),signal:AbortSignal.timeout(30000)});
     const enrollment=await response.json();
     if(!response.ok||!enrollment.ok||!/^[a-f0-9]{64}$/.test(enrollment.token||''))throw Error(enrollment.error||'Could not enroll. Try again or use an owner-issued code.');
     token=enrollment.token;label=enrollment.label;
    }
-   settings={enabled:true,token,label};localStorage.setItem(storageKey,JSON.stringify(settings));
+   if(ticket!==revision||!readSettings().enabled)return;
+   settings={enabled:true,token,label};
+   localStorage.setItem(storageKey,JSON.stringify(settings));
    $('contribution-token').value=token;
-   message('Enabled on this computer. Nothing is sent until you select a crop and click Send reviewed crop.');
-  }catch(error){settings={};$('contribution-enabled').checked=false;message(error.message);}
-  refresh();
- };
+  });
+ }
  $('contribute').onclick=async()=>{
-  const current=getSource();if(!settings.enabled||!current||sending)return;
-  discard();const ticket=revision;source=structuredClone(current);
+  const current=getSource();if(!settings.enabled||!current||sending||connecting)return;
+  discard();const ticket=revision;
+  connecting=true;refresh();
+  try{await connect(ticket);}catch(error){if(ticket===revision)message(error.message);return;}
+  finally{connecting=false;refresh();}
+  if(ticket!==revision||!readSettings().enabled||!settings.token)return;
+  message('');
+  source=structuredClone(current);
   $('contribution-result').textContent='Loading screenshot locally...';dialog.showModal();refresh();
   try{
    const loaded=new Image();loaded.src=current.url;await loaded.decode();
@@ -126,6 +144,7 @@ export function initContributions(getSource){
   $('contribution-result').textContent='Sending reviewed crop...';
   try{
    if(!await chrome.permissions.contains({origins}))throw Error('Google connection permission is missing. Turn contributions off and enable them again.');
+   if(!readSettings().enabled||readSettings().token!==request.token)throw Error('Contribution settings changed. Upload canceled.');
    const response=await fetch(contributionURL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(request),credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
    if(!response.ok)throw Error('The contribution service is unavailable. Retry this same crop later.');
    let result;try{result=await response.json();}catch{throw Error('The contribution service needs updating. Contact the owner.');}
@@ -135,6 +154,6 @@ export function initContributions(getSource){
   }catch(error){$('contribution-result').textContent=error.name==='TimeoutError'?'No receipt yet. Retry this same crop; duplicate uploads are prevented.':error.message;}
   finally{sending=false;dialog.querySelectorAll('input,select,button').forEach(el=>el.disabled=false);refresh();}
  };
- if(settings.enabled)message('Enabled on this computer. Select a crop and click Send reviewed crop to contribute.');
+
  refresh();return {refresh,invalidate,isOpen:()=>dialog.open};
 }
