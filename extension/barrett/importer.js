@@ -2,9 +2,7 @@ import {initContributions} from './contributions.js';
 import {correctionExample,addCorrection} from '../../app/ocr-corrections.js';
 import {extractIdentity} from '../../app/identity.js';
 import {blank,merge,fields,change} from '../../app/model.js';
-import {readImage} from '../../app/source-reader.js';
-import {extractText} from '../../app/extract.js';
-import {extractBiometricLayout} from '../../app/biometric-layout.js';
+import {readScreenshot} from '../../app/ocr-retry.js';
 import {annotateAcdDefinitions} from '../../app/acd-definition.js';
 import {autofillPayload,bilateralPayload,barrettCatalog,barrettPlacement} from '../../app/barrett-autofill.js';
 import {barrettConstantReference} from '../../app/lens-constants.js';
@@ -18,7 +16,7 @@ function renderSizing(){
 let state=blank(),busy=false,epoch=0,previewURL;
 let pending=[],transferIdentity,transferDetailCount=0;
 const completed=new Map(),sources=new Map(),conflicts=new Map();
-let sourceSequence=0,currentSourceId;
+let sourceSequence=0,currentSourceId,currentRedactionRows=[];
 const manualFields=new Set(),identityEdited=new Set();
 
 const $=s=>document.querySelector(s),escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -45,11 +43,11 @@ const contributions=initContributions(()=>{
   else if(/iolmaster/i.test(detected))layout='IOLMaster';
   else if(/barrett/i.test(detected))layout='Barrett form';
  }
- return {url:previewURL,values,layout};
+ return {url:previewURL,values,layout,redactionRows:currentRedactionRows};
 });
 function status(text,error=false){$('#status').textContent=text;$('#status').setAttribute('role',error?'alert':'status');}
 function lock(value){busy=value;document.querySelectorAll('input,select,button').forEach(el=>el.disabled=value);if(!value)contributions.refresh();}
-function reset(){contributions.invalidate();epoch++;manualFields.clear();identityEdited.clear();currentSourceId=null;pending=[];completed.clear();conflicts.clear();for(const url of sources.values())URL.revokeObjectURL(url);sources.clear();$('#retry').hidden=true;$('#completed').innerHTML='';$('#completed-panel').hidden=true;$('#upload-label').textContent='Choose screenshot';state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();contributions.refresh();}
+function reset(){contributions.invalidate();epoch++;manualFields.clear();identityEdited.clear();currentSourceId=null;currentRedactionRows=[];pending=[];completed.clear();conflicts.clear();for(const url of sources.values())URL.revokeObjectURL(url);sources.clear();$('#retry').hidden=true;$('#completed').innerHTML='';$('#completed-panel').hidden=true;$('#upload-label').textContent='Choose screenshot';state=blank();$('#extra-targets').value='';for(const key of ['name','id','surgeon'])$('#'+key).value='';$('#include-identity').checked=false;renderAlternatives();previewURL=null;$('#preview').removeAttribute('src');$('#preview').hidden=true;$('#file').value='';$('#warnings').textContent='';render();contributions.refresh();}
 function render(){
  const s=state.scenarios[0],ref=barrettConstantReference(s.lens);
  $('#shared-lens').innerHTML=`<legend>Lens for both eyes</legend>
@@ -135,11 +133,12 @@ async function importFile(file){
  lock(true);status('Reading screenshot locally...');
  const sourceId=String(++sourceSequence),url=URL.createObjectURL(file);
  try{
-  const read=await readImage(file);if(ticket!==epoch){URL.revokeObjectURL(url);return;}
-
-  const parsed=read.columns?extractBiometricLayout(read.columns):extractText(read.text);
+  const {read,parsed,recovered}=await readScreenshot(file,(attempt,limit,missing)=>{
+   status(`Looking for ${missing.join(', ')}. Retry ${attempt} of ${limit}...`);
+  });
+  if(ticket!==epoch){URL.revokeObjectURL(url);return;}
   if(!parsed.items.length&&!parsed.unresolved?.length){URL.revokeObjectURL(url);status('No measurements could be read. Current case retained.',true);return;}
-  contributions.invalidate();sources.set(sourceId,url);currentSourceId=sourceId;previewURL=url;$('#preview').src=url;$('#preview').hidden=false;
+  contributions.invalidate();sources.set(sourceId,url);currentSourceId=sourceId;currentRedactionRows=read.redactionRows;previewURL=url;$('#preview').src=url;$('#preview').hidden=false;
   $('#upload-label').textContent='Add / replace screenshot';
   state.sourceObservations=parsed.observations||[];
   const person=extractIdentity(read.identityText||read.text);
@@ -155,7 +154,8 @@ async function importFile(file){
   for(const item of imported)conflicts.delete(item.eye+'.'+item.key);
   for(const item of incomingConflicts)conflicts.set(item.eye+'.'+item.key,item);
   $('#warnings').textContent=[...parsed.warnings,...state.sourceObservations.map(o=>o.eye+': '+o.value),...(incomingConflicts.length?['Conflicting measurements require manual review.']:[])].join(' ');
-  render();status(`Read ${parsed.items.length} measurements. Compare every input with the screenshot, choose your lens, then choose Prefill Barrett.`);
+  const note=recovered.length?` Recovered ${recovered.join(', ')} on retry.`:'';
+  render();status(`Read ${parsed.items.length} measurements.${note} Compare every input with the screenshot, choose your lens, then choose Prefill Barrett.`);
  }catch(e){if(!sources.has(sourceId))URL.revokeObjectURL(url);status('Could not read screenshot: '+e.message+'. You can enter measurements manually.',true);}
  finally{if(ticket===epoch){lock(false);$('#file').value='';}}
 }

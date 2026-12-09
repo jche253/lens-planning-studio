@@ -3,20 +3,34 @@ import {readBarrettScreenshot} from './barrett-screenshot.js';
 import {readAlternateLayout} from './alternate-layout.js';
 import {createWorker} from 'tesseract.js';
 
-export async function readImage(blob){
+export async function readImage(blob,{width=1950,smooth=true,targets,threshold=200}={}){
  const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas');
- const scale=Math.min(4,Math.max(1,1950/bitmap.width));
+ // Keep retry renderings distinct even if the original already exceeds the target width.
+ const scale=targets?Math.min(4/1950,1/bitmap.width)*width:Math.min(4,Math.max(1,width/bitmap.width));
  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+ canvas.getContext('2d').imageSmoothingEnabled=smooth;
  canvas.getContext('2d').imageSmoothingQuality='high';canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
  const worker=await createWorker('eng',1,{workerPath:'/ocr/worker.min.js',corePath:'/ocr/core',langPath:'/ocr/lang',workerBlobURL:false});
  try{
   const {data}=await worker.recognize(canvas,{}, {text:true,blocks:true});
-  const barrett=await readBarrettScreenshot(worker,bitmap,data.text);if(barrett)return barrett;
+  // Mask entire rows because OCR can separate a form label from its value.
+  const lines=(data.blocks||[]).flatMap(block=>block.paragraphs.flatMap(paragraph=>paragraph.lines));
+  const identifierLabel=/\b(?:patient|surname|first name|last name|date of birth|birth date|DOB|MRN|medical record|physician|surgeon|doctor name|address|telephone|phone|fax|e-?mail)\b|\b[I1]D\s*[:#]?\s*[A-Z]*\d/i;
+  const dateOrContact=/\b(?:\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b/i;
+  const redactionRows=[];
+  const scaleY=canvas.height/bitmap.height;
+  for(const line of lines){
+   if(!identifierLabel.test(line.text)&&!dateOrContact.test(line.text))continue;
+   const top=Math.max(0,Math.floor(line.bbox.y0/scaleY)-4);
+   const bottom=Math.min(bitmap.height,Math.ceil(line.bbox.y1/scaleY)+4);
+   redactionRows.push({top,bottom});
+  }
+  const barrett=await readBarrettScreenshot(worker,bitmap,data.text,threshold);if(barrett)return {...barrett,redactionRows:[...redactionRows,barrett.identityRow]};
   const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)));
   const findPair=(right,left)=>{for(const a of words.filter(w=>right.test(w.text)))for(const b of words.filter(w=>left.test(w.text)))if(Math.abs(a.bbox.y0-b.bbox.y0)<Math.max(a.bbox.y1-a.bbox.y0,b.bbox.y1-b.bbox.y0)*2&&Math.abs(a.bbox.x0-b.bbox.x0)>canvas.width*.35)return [a,b];};
   const pair=findPair(/^[O0]D$/i,/^[O0]S$/i)||findPair(/^right$/i,/^left$/i);
   let identityText;
-  if(pair&&Math.min(...pair.map(w=>w.bbox.y0))>50*scale){
+  if(!targets&&pair&&Math.min(...pair.map(w=>w.bbox.y0))>50*scale){
    const cutoff=Math.max(1,Math.min(...pair.map(w=>w.bbox.y0))-8*scale);
    await worker.setParameters({tessedit_pageseg_mode:'6'});
    const identityRead=(await worker.recognize(canvas,{rectangle:{left:0,top:0,width:Math.round(canvas.width*.5),height:Math.round(cutoff)}},{text:true,blocks:true})).data;
@@ -34,8 +48,12 @@ export async function readImage(blob){
   const lenstar=(/Anterior\s+Co(?:rnea|rnes|mes)/i.test(data.text)&&/K1\s*\[D/i.test(data.text))||(/R1\s*\[mm/i.test(data.text)&&/R2\s*\[mm/i.test(data.text)&&/WTW/i.test(data.text));
   const compact=/LVC\s+m[oa]de/i.test(data.text)&&/Target\s*ref/i.test(data.text)&&/K1:/i.test(data.text);
   const modern=/BIOMETRIC\s+VALUES/i.test(data.text)&&/Avg\.?\s*K/i.test(data.text);
-  if(pair&&(lenstar||compact||modern)){return {text:data.text,identityText,columns:await readAlternateLayout(worker,canvas,bitmap,words,scale,pair,lenstar?'lenstar':modern?'modern':'compact')};}
-  if(!pair||!/BIOMETRIC\s+VALUES/i.test(data.text))return {text:(await worker.recognize(blob)).data.text};
+  if(pair&&(lenstar||compact||modern)){
+   // Known biometer reports put demographics above the two eye headings.
+   const headerBottom=Math.floor(Math.min(...pair.map(word=>word.bbox.y0))/scaleY);
+   if(headerBottom>0)redactionRows.push({top:0,bottom:headerBottom});
+   return {redactionRows,text:data.text,identityText,columns:await readAlternateLayout(worker,canvas,bitmap,words,scale,pair,lenstar?'lenstar':modern?'modern':'compact',targets)};}
+  if(!pair||!/BIOMETRIC\s+VALUES/i.test(data.text))return {redactionRows,text:targets?data.text:(await worker.recognize(blob)).data.text};
   const [od,os]=pair;
   const split=Math.round(((od.bbox.x0+od.bbox.x1)/2+(os.bbox.x0+os.bbox.x1)/2)/2);
   const tableTop=Math.max(0,Math.min(od.bbox.y0,os.bbox.y0)-5*scale);
@@ -44,6 +62,7 @@ export async function readImage(blob){
   await worker.setParameters({tessedit_pageseg_mode:'6'});
   const columns=[];
   for(const [eye,header]of [['OD',od],['OS',os]]){
+   if(targets&&!targets.has(eye))continue;
    const left=header.bbox.x0<split?0:split,width=header.bbox.x0<split?split:canvas.width-split;
    const result=await worker.recognize(canvas,{rectangle:{left,top:tableTop,width,height:tableBottom-tableTop}});
    const columnWords=words.filter(w=>w.bbox.x0>=left&&w.bbox.x1<=left+width);
@@ -54,6 +73,7 @@ export async function readImage(blob){
    if(anchor){
     await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.'});
     for(const [label,key]of [['AL','al'],['ACD','acd'],['LT','lt'],['K1','k1'],['K2','k2'],['WTW','wtw']]){
+     if(targets&&!targets.get(eye).has(key))continue;
      const row=columnWords.find(w=>w.text===label&&(key==='wtw'||Math.abs(w.bbox.x0-al.bbox.x0)<15*scale));
      const number=row&&(key==='wtw'?columnWords.filter(w=>sameRow(w,row)&&w.bbox.x0>row.bbox.x1&&/\d/.test(w.text)).sort((a,b)=>a.bbox.x0-b.bbox.x0)[0]:columnWords.find(w=>sameRow(w,row)&&Math.abs(w.bbox.x0-anchor.bbox.x0)<12*scale));
      if(!number)continue;
@@ -75,7 +95,7 @@ export async function readImage(blob){
     await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
     const readWTW=t=>t.match(/\bWTW\s+(\d+\.\d+)\s*mm\b/i)?.[1];
     let wtw=readWTW(result.data.text);
-    if(!wtw){
+    if(!targets&&!wtw){
      const alternate=document.createElement('canvas'),factor=Math.min(4,2400/bitmap.width);alternate.width=Math.round(bitmap.width*factor);alternate.height=Math.round(bitmap.height*factor);
      alternate.getContext('2d').imageSmoothingEnabled=false;alternate.getContext('2d').drawImage(bitmap,0,0,alternate.width,alternate.height);
      const edge=Math.round(split/canvas.width*alternate.width),isLeft=left===0;
@@ -87,6 +107,6 @@ export async function readImage(blob){
    }
    columns.push({eye,text:result.data.text,cells,region:{left,top:0,width,height:canvas.height},header:header.text});
   }
-  return {text:data.text,identityText,columns};
+  return {redactionRows,text:data.text,identityText,columns};
  }finally{bitmap.close();await worker.terminate();}
 }

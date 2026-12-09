@@ -18,10 +18,10 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
  const readings=validReading(key,initial)?[initial]:[];
  const crop=document.createElement('canvas'),ctx=crop.getContext('2d');
  await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.'});
- async function pass(scale,threshold,smooth=true){
-  crop.width=Math.ceil(region.width*scale)+40;crop.height=Math.ceil(region.height*scale)+40;
+ async function pass(scale,threshold,smooth=true,width=region.width){
+  crop.width=Math.ceil(width*scale)+40;crop.height=Math.ceil(region.height*scale)+40;
   ctx.fillStyle='white';ctx.fillRect(0,0,crop.width,crop.height);ctx.imageSmoothingQuality='high';ctx.imageSmoothingEnabled=smooth;
-  ctx.drawImage(bitmap,region.x,region.y,region.width,region.height,20,20,region.width*scale,region.height*scale);
+  ctx.drawImage(bitmap,region.x,region.y,width,region.height,20,20,width*scale,region.height*scale);
   if(threshold){const pixels=ctx.getImageData(0,0,crop.width,crop.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]<threshold?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}ctx.putImageData(pixels,0,0);}
   let reading=(await worker.recognize(crop)).data.text.trim();
   if(layout==='modern'&&['k1','k2'].includes(key)&&/^\d{2}\.\d{2}0$/.test(reading))reading=reading.slice(0,-1);
@@ -40,6 +40,22 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
   if(!result.value&&!secondScale.length){
    for(const threshold of [0,175])await pass(5,threshold,false);
    result=chooseReading(key,readings);
+  }
+ }
+ // On modern IOLMaster reports the D unit can merge with the digits as a fifth zero.
+ // Crop one character off the right edge. Require two actual decimal readings
+ // matching all four digits from the labeled row before using a tighter crop.
+ if(!result.value&&layout==='modern'&&['k1','k2'].includes(key)&&/^\d{4}0$/.test(initial)){
+  const start=readings.length;
+  const width=region.width-Math.ceil(region.width/5);
+  for(const [scale,threshold] of [[6,220],[8,220],[4,0]]){
+   await pass(scale,threshold,true,width);
+   const tight=chooseReading(key,readings.slice(start));
+   if(tight.value&&tight.value.replace('.','')===initial.slice(0,4)&&
+      readings.every(v=>!validReading(key,v)||Number(v)===Number(tight.value))){
+    result=tight;
+    break;
+   }
   }
  }
  // Keep printed precision when the full-row reading agrees numerically.

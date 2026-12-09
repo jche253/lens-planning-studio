@@ -34,7 +34,7 @@ try{
   const values=await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value));
   // Blanks are acceptable under degradation; silently wrong populated values are not.
   values.forEach((value,i)=>{if(value)assert.equal(Number(value),Number(expected[i]),name+' reduced field '+i);});
-  assert.ok(values.filter(Boolean).length>=(name==='lenstar-radius'?4:1),name+' reduced minimum recognition');
+  assert.ok(values.filter(Boolean).length>=4,name+' reduced minimum recognition');
   console.log('PASS',name,'90% resolution',values.filter(Boolean).length,'fields read');
  }
  for(const [file,expected,other] of extraCases){

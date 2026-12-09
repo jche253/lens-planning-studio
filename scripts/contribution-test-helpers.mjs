@@ -52,10 +52,27 @@ export async function testContributions(page,ctx,extensionURL){
  await page.locator('#contribute').click();await page.waitForFunction(()=>document.querySelector('#contribution-source').width>1);
  assert.equal(await page.locator('#contribution-send').isDisabled(),true);
  await page.getByText('Enter crop coordinates instead',{exact:true}).click();
- for(const [key,value]of Object.entries({x:30,y:140,width:250,height:200}))await page.locator('#contribution-'+key).fill(String(value));
+ for(const [key,value]of Object.entries({x:30,y:30,width:250,height:200}))await page.locator('#contribution-'+key).fill(String(value));
  await page.locator('#contribution-apply-crop').click();
  assert.equal(await page.locator('#contribution-preview').isVisible(),true);
  assert.equal(await page.evaluate(()=>window.contributionRequests.length),0);
+ // The synthetic source has three identifier rows followed by biometry.
+ const previewData=await page.locator('#contribution-preview').getAttribute('src');
+ const pixels=await page.evaluate(async()=>{
+  const crop=document.querySelector('#contribution-preview');
+  await crop.decode();
+  const reference=document.createElement('canvas'),rendered=document.createElement('canvas');
+  for(const canvas of [reference,rendered]){canvas.width=250;canvas.height=200;}
+  const original=reference.getContext('2d'),masked=rendered.getContext('2d');
+  original.drawImage(document.querySelector('#preview'),30,30,250,200,0,0,250,200);
+  masked.drawImage(crop,0,0);
+  const covered=[22,50,78].every(y=>masked.getImageData(0,y,250,1).data.every((value,i)=>value===(i%4===3?255:0)));
+  const measurements=original.getImageData(0,130,250,70).data;
+  const maskedMeasurements=masked.getImageData(0,130,250,70).data;
+  return {covered,originalIntact:original.getImageData(0,22,1,1).data[0]===255,
+   readingsPreserved:measurements.some((value,i)=>i%4!==3&&value===0)&&measurements.every((value,i)=>value===maskedMeasurements[i])};
+ });
+ assert.deepEqual(pixels,{covered:true,originalIntact:true,readingsPreserved:true});
  await page.screenshot({path:'tmp/direct-contribution-preview.png'});
  // Do not allow pasting a second report to replace the source while reviewing.
  await page.locator('#contribution-send').click();
@@ -64,6 +81,7 @@ export async function testContributions(page,ctx,extensionURL){
  await page.evaluate(()=>{window.failContribution=false;});await page.locator('#contribution-send').click();
  await page.waitForFunction(()=>document.querySelector('#contribution-result').textContent.startsWith('Saved.'));
  const sent=await page.evaluate(()=>window.contributionRequests);
+ assert.equal(sent[1].body.image.base64,previewData.split(',')[1]);
  assert.equal(sent.length,2);assert.equal(sent[0].body.requestId,sent[1].body.requestId);
  assert.equal(sent[1].options.credentials,'omit');assert.equal(sent[1].body.attested,true);
  assert.deepEqual(Object.keys(sent[1].body).sort(),['attested','image','layout','requestId','token','values']);

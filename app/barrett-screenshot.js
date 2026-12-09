@@ -1,6 +1,6 @@
 // Recognize the compact desktop Barrett input form by title and a complete grid
 // of paired, outlined inputs. If its geometry differs, defer to the other readers.
-export async function readBarrettScreenshot(worker,bitmap,pageText){
+export async function readBarrettScreenshot(worker,bitmap,pageText,threshold=200){
  if(!(/Barrett\s+Universal/i.test(pageText)||(/lens\s*factor/i.test(pageText)&&/personal\s*constant/i.test(pageText)))||!/Patient/i.test(pageText)||!/Measurements/i.test(pageText))return null;
  const base=document.createElement('canvas');base.width=bitmap.width;base.height=bitmap.height;const ctx=base.getContext('2d');ctx.drawImage(bitmap,0,0);
  const sx=base.width/773,sy=base.height/572;
@@ -31,7 +31,7 @@ export async function readBarrettScreenshot(worker,bitmap,pageText){
   const crop=document.createElement('canvas');crop.width=(w-6)*5+32;crop.height=19*5+32;const c=crop.getContext('2d');c.fillStyle='white';c.fillRect(0,0,crop.width,crop.height);c.drawImage(bitmap,(x+3)*sx,(y+3)*sy,(w-6)*sx,19*sy,16,16,(w-6)*5,95);
   const pixels=c.getImageData(0,0,crop.width,crop.height).data;if(!pixels.some((v,i)=>i%4===0&&v<130))return '';
   await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:numeric?'0123456789.+-':''});
-  if(numeric){const mask=c.getImageData(0,0,crop.width,crop.height);for(let i=0;i<mask.data.length;i+=4){const v=mask.data[i]<200?0:255;mask.data[i]=mask.data[i+1]=mask.data[i+2]=v;}c.putImageData(mask,0,0);}
+  if(numeric){const mask=c.getImageData(0,0,crop.width,crop.height);for(let i=0;i<mask.data.length;i+=4){const v=mask.data[i]<threshold?0:255;mask.data[i]=mask.data[i+1]=mask.data[i+2]=v;}c.putImageData(mask,0,0);}
   let value=(await worker.recognize(crop)).data.text.trim();
   if(signed&&value){
    // A short leading minus can disappear in numeric OCR. Check the first
@@ -57,7 +57,10 @@ export async function readBarrettScreenshot(worker,bitmap,pageText){
   const unit=label.startsWith('Measured')?'D':'mm';text.push(`${label} (${side}) ${v} (${unit})`);
  }
  const a=await cell(348,170,76,true),constant=/^\d+(\.\d+)?$/.test(a)&&Number(a)>=112&&Number(a)<=125?a:'';
- return {text:text.join('\n'),identityText:identity.join('\n'),barrettInputs:{targets,constant}};
+ // The validated form grid locates the identity fields even when their text is illegible.
+ const identityTops=ids.map(([,x])=>located.get(`${x}:136`).top);
+ const identityRow={top:Math.floor(Math.min(...identityTops)*sy),bottom:Math.ceil((Math.max(...identityTops)+26)*sy)};
+ return {identityRow,text:text.join('\n'),identityText:identity.join('\n'),barrettInputs:{targets,constant}};
 }
 
 

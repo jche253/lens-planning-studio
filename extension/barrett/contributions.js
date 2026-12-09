@@ -80,7 +80,14 @@ export function initContributions(getSource){
    const loaded=new Image();loaded.src=current.url;await loaded.decode();
    if(ticket!==revision)return;
    if(loaded.naturalWidth*loaded.naturalHeight>16000000)throw Error('Crop the source image to fewer than 16 million pixels before contributing.');
-   image=loaded;canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;draw();
+   // Both the selection surface and the exported PNG draw from the same masked pixels.
+   image=document.createElement('canvas');
+   image.width=loaded.naturalWidth;image.height=loaded.naturalHeight;
+   const context=image.getContext('2d');
+   context.drawImage(loaded,0,0);
+   context.fillStyle='black';
+   for(const {top,bottom} of current.redactionRows)context.fillRect(0,top,image.width,bottom-top);
+   canvas.width=image.width;canvas.height=image.height;draw();
    // Reference values must be edited for this crop, never copied from another source.
    $('contribution-values').replaceChildren();
    for(const eye of ['OD','OS']){
@@ -93,12 +100,13 @@ export function initContributions(getSource){
     $('contribution-values').append(group);
    }
    $('contribution-layout').value=current.layout||'Other';
-   $('contribution-result').textContent='Drag over the measurement area. Exclude names, IDs, dates, barcodes and other identifying text.';
+   const notice=current.redactionRows.length?'Likely identifier rows have been blacked out.':'OCR found no recognizable identifier rows.';
+   $('contribution-result').textContent=notice+' Select only the measurements. Check for missed names, dates, IDs and barcodes.';
   }catch(error){$('contribution-result').textContent=error.message;}
  };
  function draw(){
   if(!image)return;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
-  if(selection){ctx.strokeStyle='#e03d00';ctx.lineWidth=Math.max(2,image.naturalWidth/300);ctx.strokeRect(selection.x,selection.y,selection.width,selection.height);}
+  if(selection){ctx.strokeStyle='#e03d00';ctx.lineWidth=Math.max(2,image.width/300);ctx.strokeRect(selection.x,selection.y,selection.width,selection.height);}
  }
  function point(event){const r=canvas.getBoundingClientRect();return {x:Math.round(Math.max(0,Math.min(canvas.width,(event.clientX-r.left)*canvas.width/r.width))),y:Math.round(Math.max(0,Math.min(canvas.height,(event.clientY-r.top)*canvas.height/r.height)))};}
  canvas.onpointerdown=event=>{if(!image||sending)return;event.preventDefault();dragStart=point(event);selection=null;staged=null;preview.hidden=true;canvas.setPointerCapture(event.pointerId);refresh();};

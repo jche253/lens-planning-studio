@@ -1,8 +1,9 @@
 import {readNumberCrop,validReading} from './ocr-number.js';
 // Read labeled cells in the compact IOLMaster and Lenstar layouts.
-export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,type){
+export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,type,targets){
  const split=Math.round(((pair[0].bbox.x0+pair[0].bbox.x1)+(pair[1].bbox.x0+pair[1].bbox.x1))/4),columns=[];
  for(const [index,eye]of ['OD','OS'].entries()){
+  if(targets&&!targets.has(eye))continue;
   const left=pair[index].bbox.x0<split?0:split,width=left===0?split:canvas.width-split;
   const top=Math.max(0,pair[index].bbox.y1);
   const endWords=words.filter(w=>w.bbox.y0>top&&((type==='lenstar'&&/^Target/i.test(w.text))||(type==='compact'&&/^Alcon$/i.test(w.text))||(type==='modern'&&/^CALCULATION$/i.test(w.text))));
@@ -44,6 +45,7 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
 
   const cells={};
   for(const [label,key]of [['AL','al'],['ACD','acd'],['LT','lt'],['WTW','wtw'],['K1','k1'],['K2','k2']]){
+   if(targets&&!targets.get(eye).has(key))continue;
    // Tesseract may retain leading spaces in labels and read the radius decimal
    // as a space. Keep the radius separate from diopters; reread the numeric crop.
    const radius=type==='lenstar'&&['k1','k2'].includes(key)&&rows.some(r=>r.words.some(w=>/^\s*R[12](?=\[|$)/i.test(w.text)));
