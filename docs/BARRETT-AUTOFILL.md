@@ -2,9 +2,9 @@
 
 ## One-time setup
 
-1. In Microsoft Edge open `edge://extensions` (Chrome: `chrome://extensions`). Enable Developer mode and select **Load unpacked**.
-2. Select `C:\Users\Jimmy Chen\Documents\Codex\Lens_Calculator\extension\barrett` — the directory containing `manifest.json`.
-3. Open the running local app at http://127.0.0.1:5180/ in that same browser and reload it. Port 5173 is also supported. The Codex in-app browser does not load this extension.
+1. [Build the extension from your clone](../README.md#build-the-standalone-barrett-extension). On Windows, double-click **Build Barrett.cmd** after installing Node.js 24 LTS.
+2. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `extension/barrett` inside your clone.
+3. Click the extension icon for standalone screenshot import. To use the web app as well, open the running app at http://127.0.0.1:5180/ in the same browser and reload it. Port 5173 is also supported.
 
 Microsoft's installation instructions: https://learn.microsoft.com/en-us/microsoft-edge/extensions-chromium/getting-started/extension-sideloading
 
@@ -41,7 +41,7 @@ Run `node --test tests/*.test.js`, `node scripts/barrett-autofill-browser-test.m
 
 
 ## Review screen: OD, OS and OU (extension 0.2.0)
-After an update, reload Lens Planning � Barrett Autofill at `chrome://extensions` and refresh the local app. The Review screen provides OD, OS and OU buttons. OU fills both primary eye scenarios in one fresh official form; both eyes must use the same exact lens, A-constant and K index because the provider shares these settings. Otherwise use separate OD and OS buttons.
+After an update, reload Lens Planning — Barrett Autofill at `chrome://extensions` and refresh the local app. The Review screen provides OD, OS and OU buttons. OU fills both primary eye scenarios in one fresh official form; both eyes must use the same exact lens, A-constant and K index because the provider shares these settings. Otherwise use separate OD and OS buttons.
 
 When the manual constant is empty, autofill uses the exact-model stored optical reference displayed beside the lens. A manual override takes precedence. Models without a suitable stored optical reference still require a constant. This is a starting reference, not a personalized constant. Confirm its suitability and the ACD definition. The helper does not click Calculate or import results.
 

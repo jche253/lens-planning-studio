@@ -2,7 +2,18 @@
 
 A responsive, local-first IOL planning **demonstration**. Clinical Barrett and toric calculations are unavailable pending authorized integration and independent validation. Do not use the demonstration to select treatment.
 
-## Run
+## Build the standalone Barrett extension
+
+Install [Node.js 24 LTS](https://nodejs.org/) with npm. Clone this repository into a permanent folder.
+
+- **Windows** — double-click **Build Barrett.cmd** in the repository root.
+- **macOS or Linux** — run `node scripts/setup-extension.mjs` from the repository root.
+
+Setup installs the locked dependencies and packages the included OCR files. The first build needs internet access. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select the **extension/barrett** folder printed by setup. Click the extension icon to import a screenshot. The standalone helper works without starting the web app.
+
+For updates, run `git pull --ff-only`, rerun setup, and click **Reload** on the extension. Reopen the helper tab. [Autofill and contribution instructions](docs/BARRETT-AUTOFILL.md)
+
+## Run the web app
 
 Use Node.js 22+ and pnpm 11+.
 
