@@ -1,5 +1,11 @@
 name: Application checks
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -16,17 +22,62 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-      - run: pnpm assets
       - run: pnpm build:extension
+      - name: Package the standalone extension
+        working-directory: extension/barrett
+        run: |
+          zip -q -r "$GITHUB_WORKSPACE/Barrett-Autofill.zip" \
+            manifest.json background.js bridge.js fill.js protocol.js import.html import.css ui ocr
+          mkdir -p "$GITHUB_WORKSPACE/tmp"
+          unzip -q "$GITHUB_WORKSPACE/Barrett-Autofill.zip" -d "$GITHUB_WORKSPACE/tmp/unpacked"
       - run: pnpm exec playwright install --with-deps chromium
-      - run: mkdir -p tmp
       - run: node scripts/screenshot-styles-test.mjs
         env:
           BROWSER_CHANNEL: chromium
       - run: node scripts/standalone-extension-test.mjs
         env:
           BROWSER_CHANNEL: chromium
+          EXTENSION_DIR: tmp/unpacked
 
       - run: node scripts/drive-portal-test.mjs
         env:
           BROWSER_CHANNEL: chromium
+      - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: tested-extension
+          path: Barrett-Autofill.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: barrett-release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tested-extension
+      - name: Publish the verified Chrome and Edge download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping this build."
+            exit 0
+          fi
+          version=$(unzip -p Barrett-Autofill.zip manifest.json | jq -er .version)
+          tag="barrett-v$version-${GITHUB_SHA:0:12}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" Barrett-Autofill.zip --target "$GITHUB_SHA" --latest \
+              --title "Barrett Autofill v$version (${GITHUB_SHA:0:7})" \
+              --notes 'Download Barrett-Autofill.zip and extract it to a permanent folder. Open chrome://extensions or edge://extensions, enable Developer mode, choose Load unpacked, and select the folder containing manifest.json.'
+          fi
+          gh release download "$tag" --pattern Barrett-Autofill.zip --dir published
+          unzip -tq published/Barrett-Autofill.zip
+          echo "[Download Barrett Autofill](https://github.com/$GH_REPO/releases/latest/download/Barrett-Autofill.zip)" >> "$GITHUB_STEP_SUMMARY"

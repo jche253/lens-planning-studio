@@ -2,8 +2,8 @@
 
 ## One-time setup
 
-1. [Build the extension from your clone](../README.md#build-the-standalone-barrett-extension). On Windows, double-click **Build Barrett.cmd** after installing Node.js 24 LTS.
-2. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `extension/barrett` inside your clone.
+1. [Download Barrett-Autofill.zip](https://github.com/jche253/lens-planning-studio/releases/latest/download/Barrett-Autofill.zip) and extract it to a permanent folder. Developers can also [build from a clone](../README.md#build-the-standalone-barrett-extension).
+2. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the extracted folder containing `manifest.json`.
 3. Click the extension icon for standalone screenshot import. To use the web app as well, open the running app at http://127.0.0.1:5180/ in the same browser and reload it. Port 5173 is also supported.
 
 Microsoft's installation instructions: https://learn.microsoft.com/en-us/microsoft-edge/extensions-chromium/getting-started/extension-sideloading

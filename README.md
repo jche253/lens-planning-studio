@@ -2,6 +2,17 @@
 
 A responsive, local-first IOL planning **demonstration**. Clinical Barrett and toric calculations are unavailable pending authorized integration and independent validation. Do not use the demonstration to select treatment.
 
+## Install the standalone Barrett extension
+
+[Download Barrett-Autofill.zip](https://github.com/jche253/lens-planning-studio/releases/latest/download/Barrett-Autofill.zip)
+
+1. Extract the ZIP to a permanent folder. The extension includes the OCR engine and runs without Node.js.
+2. Open `chrome://extensions` or `edge://extensions` and enable **Developer mode**.
+3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
+4. Click **Lens Planning - Barrett Autofill** in the browser's extensions menu to import a screenshot.
+
+GitHub publishes the ZIP after checks pass on `main`. For updates, close the helper, extract the latest ZIP into the same folder, replace the old files, then click **Reload** on the extension.
+
 ## Build the standalone Barrett extension
 
 Install [Node.js 24 LTS](https://nodejs.org/) with npm. Clone this repository into a permanent folder.

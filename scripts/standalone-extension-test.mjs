@@ -1,6 +1,6 @@
 import {chromium} from 'playwright';import assert from 'node:assert/strict';import {mkdtemp} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
 import {testContributions} from './contribution-test-helpers.mjs';
-const path=resolve('extension/barrett');
+const path=resolve(process.env.EXTENSION_DIR||'extension/barrett');
 const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'standalone-barrett-')),{channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:[`--disable-extensions-except=${path}`,`--load-extension=${path}`]});
 try{
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const id=new URL(worker.url()).host;
