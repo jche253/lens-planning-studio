@@ -31,9 +31,6 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/tmp"
           unzip -q "$GITHUB_WORKSPACE/Barrett-Autofill.zip" -d "$GITHUB_WORKSPACE/tmp/unpacked"
       - run: pnpm exec playwright install --with-deps chromium
-      - run: node scripts/screenshot-styles-test.mjs
-        env:
-          BROWSER_CHANNEL: chromium
       - run: node scripts/standalone-extension-test.mjs
         env:
           BROWSER_CHANNEL: chromium
@@ -50,8 +47,26 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  screenshot-layouts:
+    # Use the same Windows canvas rendering as the reduced-resolution OCR baseline.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:extension
+      - run: node scripts/screenshot-styles-test.mjs
+        env:
+          BROWSER_CHANNEL: msedge
+
   release:
-    needs: verify
+    needs: [verify, screenshot-layouts]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
