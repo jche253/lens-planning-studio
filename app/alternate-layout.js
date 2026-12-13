@@ -58,7 +58,13 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
    // Limit to the labeled cell, before the next unit/measurement or standard deviation.
    const joined=row.words.slice(start).map(w=>w.text).join(' ');
    const re=type==='lenstar'?new RegExp('^\\s*'+labelPattern+'\\s*\\(?\\[[^\\]\\)[0-9]+[\\]\\)\\[]\\s*'+(radius?'\\d[.\\s]\\d{2}\\s*/?\\s*':'')+'(\\d+(?:\\.\\d+)?)','i'):new RegExp('^\\s*'+labelPattern+'\\s*[.:]?\\s*(\\d+(?:\\.\\d+)?)','i');
-   const match=joined.match(re);if(!match)continue;
+   let match=joined.match(re);
+   // In a small R1/R2 row the radius, slash and diopters can collapse
+   // into seven digits. Use the suffix only to locate the numeric crop.
+   if(!match&&radius){
+    match=joined.match(/^\s*R[12]\s*\[mm[^\d\]]*D[^\d\]]*\]\s*\d{3}(\d{4})(?=\s*@|\s*$)/i);
+   }
+   if(!match)continue;
    const begin=match[0].length-match[1].length,end=match[0].length;
    let offset=0,chosen=[];
    for(const word of row.words.slice(start)){

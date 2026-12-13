@@ -27,7 +27,14 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
   if(layout==='modern'&&['k1','k2'].includes(key)&&/^\d{2}\.\d{2}0$/.test(reading))reading=reading.slice(0,-1);
   readings.push(reading);
  }
- for(const threshold of [0,175,200,225])await pass(5,threshold);
+ // Thresholding small Lenstar digits can close the loop of a 6. When
+ // the row lost its decimal, keep the grayscale detail at several scales.
+ const lostDecimal=layout==='lenstar'&&['k1','k2'].includes(key)&&/^\d{4}$/.test(initial);
+ if(lostDecimal){
+  for(const scale of [5,10,12,14])await pass(scale,0);
+ }else{
+  for(const threshold of [0,175,200,225])await pass(5,threshold);
+ }
  const firstCropReadings=readings.slice(-4).filter(v=>validReading(key,v));
  // Retry only fields with missing/competing readings, at a second scale.
  let result=chooseReading(key,readings);
@@ -38,7 +45,16 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
   result=chooseReading(key,readings);
   // A majority at one scale must not overrule a contradictory second scale.
   if(result.value&&secondScale.length&&!secondScale.some(v=>Number(v)===Number(result.value)))result={...result,value:'',agreement:'uncertain'};
-  if(!result.value&&!secondScale.length){
+  if(layout==='lenstar'&&key==='al'&&validReading(key,initial)&&!firstCropReadings.length&&!secondScale.length){
+   // Confirm a faint decimal at higher resolution against the labeled AL row.
+   const start=readings.length;
+   for(const scale of [12,14]){
+    for(const threshold of [0,205,210])await pass(scale,threshold);
+   }
+   const confirmed=chooseReading(key,readings.slice(start));
+   if(confirmed.candidates.length===1&&Number(confirmed.value)===Number(initial))result=confirmed;
+   else result={...result,candidates:[...new Set([...result.candidates,...confirmed.candidates])]};
+  }else if(!result.value&&!secondScale.length){
    for(const threshold of [0,175])await pass(5,threshold,false);
    result=chooseReading(key,readings);
   }
@@ -68,6 +84,10 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
     break;
    }
   }
+ }
+ // A recovered decimal must preserve every digit of the labeled row.
+ if(lostDecimal&&result.value&&result.value.replace('.','')!==initial){
+  result={...result,value:'',agreement:'uncertain'};
  }
  // Keep printed precision when the full-row reading agrees numerically.
  if(result.value&&validReading(key,initial)&&Number(initial)===Number(result.value)&&initial.length>result.value.length)result.value=initial;

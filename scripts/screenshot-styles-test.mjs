@@ -36,6 +36,7 @@ try{
   // Blanks are acceptable under degradation; silently wrong populated values are not.
   values.forEach((value,i)=>{if(value)assert.equal(Number(value),Number(expected[i]),name+' reduced field '+i);});
   assert.ok(values.filter(Boolean).length>=4,`${name}: expected at least four reduced-resolution readings, got ${JSON.stringify(values)}`);
+  if(name==='lenstar-radius')assert.deepEqual(values,expected,'Reduced Lenstar AL, K1 and K2 for both eyes');
   console.log('PASS',name,'90% resolution',values.filter(Boolean).length,'fields read');
  }
  for(const [file,expected,other] of extraCases){
