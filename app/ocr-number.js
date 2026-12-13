@@ -28,6 +28,7 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
   readings.push(reading);
  }
  for(const threshold of [0,175,200,225])await pass(5,threshold);
+ const firstCropReadings=readings.slice(-4).filter(v=>validReading(key,v));
  // Retry only fields with missing/competing readings, at a second scale.
  let result=chooseReading(key,readings);
  if(!result.value||result.candidates.length>1||readings.filter(v=>validReading(key,v)).length<3){
@@ -40,6 +41,16 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
   if(!result.value&&!secondScale.length){
    for(const threshold of [0,175])await pass(5,threshold,false);
    result=chooseReading(key,readings);
+  }
+ }
+ // Sparse axial-length reads can repeat a mistaken final digit when every
+ // pass uses the same tight box. Require agreement from a wider crop too.
+ if(layout==='modern'&&key==='al'&&result.value&&firstCropReadings.length<2){
+  const start=readings.length;
+  for(const threshold of [0,175,200,225])await pass(6,threshold,true,region.width*1.15);
+  const wider=chooseReading(key,readings.slice(start));
+  if(!wider.value||Number(wider.value)!==Number(result.value)){
+   result={...result,value:'',agreement:'uncertain',candidates:[...new Set([...result.candidates,...wider.candidates])]};
   }
  }
  // On modern IOLMaster reports the D unit can merge with the digits as a fifth zero.

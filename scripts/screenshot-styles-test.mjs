@@ -24,17 +24,18 @@ try{
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const page=await ctx.newPage();await page.goto(`chrome-extension://${new URL(worker.url()).host}/import.html`);
  for(const [name,expected,other] of (process.env.OCR_STRESS_ONLY?[]:cases)){await page.locator('#clear').click();await page.locator('#file').setInputFiles(resolve(`tests/fixtures/screenshot-styles/${name}.png`));await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
  const got=await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value));assert.deepEqual(got,expected,name);if(other)assert.deepEqual(await page.locator('[data-field=acd],[data-field=lt],[data-field=wtw]').evaluateAll(xs=>xs.map(x=>x.value)),other,name+' remaining measurements');if(name==='iolmaster-shifted')assert.deepEqual(await page.locator('[data-field=lt]').evaluateAll(xs=>xs.map(x=>x.value)),['5.27','5.12']);if(name==='iolmaster-calculation'||name==='iolmaster-shifted')assert.deepEqual(await page.locator('[data-field=wtw]').evaluateAll(xs=>xs.map(x=>x.value)),['11.6','11.8']);if(name.startsWith('barrett'))assert.deepEqual(await page.locator('#surgeon,#name,#id').evaluateAll(xs=>xs.map(x=>x.value)),['Demo','Sample','123456']);console.log('PASS',name);}
- // Generated reduced-resolution variants never overwrite the saved source fixtures.
+ // Use the same reduced-resolution pixels on every browser and runner.
  for(const name of ['lenstar-radius','iolmaster-missing-od-al']){
   const expected=cases.find(c=>c[0]===name)[1];
-  const base64=(await readFile(resolve(`tests/fixtures/screenshot-styles/${name}.png`))).toString('base64');
-  const reduced=await page.evaluate(async base64=>{const img=new Image();img.src='data:image/png;base64,'+base64;await img.decode();const c=document.createElement('canvas');c.width=Math.round(img.width*.9);c.height=Math.round(img.height*.9);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/png').split(',')[1];},base64);
-  await page.locator('#clear').click();await page.locator('#file').setInputFiles({name:name+'-reduced.png',mimeType:'image/png',buffer:Buffer.from(reduced,'base64')});
+  const original=await readFile(resolve(`tests/fixtures/screenshot-styles/${name}.png`));
+  const reduced=await page.evaluate(resizeFixture, original.toString('base64'));
+  await page.locator('#clear').click();
+  await page.locator('#file').setInputFiles({name:name+'-reduced.png',mimeType:'image/png',buffer:Buffer.from(reduced,'base64')});
   await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:90000});
   const values=await page.locator('[data-field=al],[data-field=k1],[data-field=k2]').evaluateAll(xs=>xs.map(x=>x.value));
   // Blanks are acceptable under degradation; silently wrong populated values are not.
   values.forEach((value,i)=>{if(value)assert.equal(Number(value),Number(expected[i]),name+' reduced field '+i);});
-  assert.ok(values.filter(Boolean).length>=4,name+' reduced minimum recognition');
+  assert.ok(values.filter(Boolean).length>=4,`${name}: expected at least four reduced-resolution readings, got ${JSON.stringify(values)}`);
   console.log('PASS',name,'90% resolution',values.filter(Boolean).length,'fields read');
  }
  for(const [file,expected,other] of extraCases){
@@ -46,3 +47,39 @@ try{
   console.log('PASS supplied layout and all biometry fields');
  }
 }finally{await ctx.close();}
+
+// Use bilinear interpolation at pixel centers so the OCR input does not depend
+// on the renderer's choice of GPU or software downsampling.
+async function resizeFixture(base64) {
+ const image = new Image();
+ image.src = 'data:image/png;base64,' + base64;
+ await image.decode();
+ const canvas = document.createElement('canvas');
+ canvas.width = image.width;
+ canvas.height = image.height;
+ const context = canvas.getContext('2d', {willReadFrequently:true});
+ context.drawImage(image, 0, 0);
+ const source = context.getImageData(0, 0, image.width, image.height).data;
+ canvas.width = Math.round(image.width * 0.9);
+ canvas.height = Math.round(image.height * 0.9);
+ const result = context.createImageData(canvas.width, canvas.height);
+ for (let y = 0; y < canvas.height; y++) {
+  const sy = (y + 0.5) * image.height / canvas.height - 0.5;
+  const top = Math.floor(sy);
+  const fy = sy - top;
+  for (let x = 0; x < canvas.width; x++) {
+   const sx = (x + 0.5) * image.width / canvas.width - 0.5;
+   const left = Math.floor(sx);
+   const fx = sx - left;
+   const a = (top * image.width + left) * 4;
+   const b = a + image.width * 4;
+   for (let channel = 0; channel < 4; channel++) {
+    const upper = source[a+channel] * (1-fx) + source[a+4+channel] * fx;
+    const lower = source[b+channel] * (1-fx) + source[b+4+channel] * fx;
+    result.data[(y * canvas.width + x) * 4 + channel] = Math.round(upper * (1-fy) + lower * fy);
+   }
+  }
+ }
+ context.putImageData(result, 0, 0);
+ return canvas.toDataURL('image/png').split(',')[1];
+}
