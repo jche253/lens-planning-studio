@@ -1,5 +1,6 @@
 import {chromium} from 'playwright';import assert from 'node:assert/strict';import {mkdtemp} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
 import {testContributions} from './contribution-test-helpers.mjs';
+import {readFile} from 'node:fs/promises';
 const path=resolve(process.env.EXTENSION_DIR||'extension/barrett');
 const ctx=await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(),'standalone-barrett-')),{channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:[`--disable-extensions-except=${path}`,`--load-extension=${path}`]});
 try{
@@ -19,7 +20,9 @@ try{
  await page.waitForFunction(()=>!document.querySelector('#file').disabled,{timeout:60000});
  console.log('OCR status:',await page.locator('#status').textContent());assert.doesNotMatch(await page.locator('#status').textContent(),/Could not read/);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');assert.equal(await page.locator('[data-side=OS] [data-field=k2]').inputValue(),'44.00');
  assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Manual Physician');
- assert.match(await page.locator('#build-info').textContent(),/0\.13\.0/);
+ const manifest=JSON.parse(await readFile(resolve('extension/barrett/manifest.json'),'utf8'));
+ const buildInfo=await page.locator('#build-info').textContent();
+ assert.equal(buildInfo.split(' · ')[0],'Version '+manifest.version);
  assert.ok(await page.locator('#include-identity').isChecked());
  await page.locator('#include-identity').uncheck();
  await ctx.setOffline(false);
