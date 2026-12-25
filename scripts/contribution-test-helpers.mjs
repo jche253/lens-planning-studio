@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
 
 // Uses only the existing synthetic report and a fake token. No live Google calls.
-export async function testContributions(page,ctx,extensionURL){
+export async function testContributions(page,ctx,extensionURL,png){
  await page.getByText('Contribute measurement crops',{exact:true}).click();
  assert.ok(await page.locator('#contribution-enabled').isChecked());
+ assert.equal(await page.locator('#contribution-auto').isChecked(),false);
  assert.ok(await page.locator('#contribute').isVisible());
  await page.evaluate(()=>{
   window.registrations=0;window.contributionRequests=[];window.allowContribution=false;window.failContribution=true;
@@ -24,6 +26,9 @@ export async function testContributions(page,ctx,extensionURL){
   };
  });
 
+ await page.locator('#contribution-auto').click();
+ await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('declined'));
+ assert.equal(await page.locator('#contribution-auto').isChecked(),false);
  await page.locator('#contribute').click();
  await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('declined'));
  assert.ok(await page.locator('#contribution-enabled').isChecked());
@@ -89,8 +94,50 @@ export async function testContributions(page,ctx,extensionURL){
  const dimensions=await page.evaluate(async base64=>{const image=await createImageBitmap(new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'image/png'}));return [image.width,image.height];},sent[1].body.image.base64);
  assert.deepEqual(dimensions,[250,200]);assert.equal(await page.locator('#contribution-send').isDisabled(),true);
  await page.locator('#contribution-close').click();
+ // A manual token alone must never enroll an existing user in automatic sharing.
+ assert.equal(await page.locator('#contribution-auto').isChecked(),false);
+ const registrationCount=await page.evaluate(()=>window.registrations);
+ await page.locator('#contribution-auto').check();
+ await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('future imports'));
+ assert.equal(await page.evaluate(()=>window.contributionRequests.length),2);
+ assert.equal(await page.evaluate(()=>window.registrations),registrationCount);
+ const secondTab=await ctx.newPage();
+ await secondTab.goto(extensionURL);
+ assert.equal(await secondTab.locator('#contribution-auto').isChecked(),true);
+ // A second image can conflict with the existing case. Only the incoming
+ // test image's isolated digits and OCR readings may leave the helper.
+ const sample=resolve('tests/fixtures/screenshot-styles/barrett-large.png');
+ await page.locator('#file').setInputFiles(sample);
+ await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.startsWith('Automatic contribution saved.'),null,{timeout:60000});
+ const auto=await page.evaluate(()=>window.contributionRequests.map(r=>r.body));
+ assert.equal(auto.length,3);
+ assert.deepEqual(Object.keys(auto[2]).sort(),Object.keys(sent[1].body).sort());
+ assert.equal(auto[2].layout,'Barrett form');
+ assert.equal(auto[2].attested,true);
+ const expected={OD:{al:'25.71',k1:'40.31',k2:'42.06'},OS:{al:'25.78',k1:'40.16',k2:'42.03'}};
+ assert.ok(Object.values(auto[2].values).some(eye=>Object.keys(eye).length));
+ for(const [eye,fields] of Object.entries(auto[2].values)){
+  for(const [key,value] of Object.entries(fields))assert.equal(value,expected[eye][key]);
+ }
+ const size=await page.evaluate(async base64=>{
+  const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'image/png'}));
+  return [bitmap.width,bitmap.height];
+ },auto[2].image.base64);
+ assert.deepEqual(size,[480,256]);
+ // The free-text synthetic screenshot has no verified spatial measurement grid.
+ await page.locator('#clear').click();
+ await page.locator('#file').setInputFiles({name:'example.png',mimeType:'image/png',buffer:png});
+ await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('stayed local'),null,{timeout:60000});
+ assert.equal(await page.evaluate(()=>window.contributionRequests.length),3);
+ await secondTab.locator('#contribution-auto').uncheck();
+ await page.waitForFunction(()=>!document.querySelector('#contribution-auto').checked);
+ await secondTab.close();
+ await page.locator('#file').setInputFiles(sample);
+ await page.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:60000});
+ assert.equal(await page.evaluate(()=>window.contributionRequests.length),3);
+ assert.equal(await page.locator('#contribution-status').textContent(),'');
  await page.locator('#contribution-enabled').uncheck();
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('barrett-contribution-v1'))),{enabled:false});
  assert.equal(await page.locator('#contribution-token').inputValue(),'');assert.equal(await page.locator('#contribute').isVisible(),false);
- console.log('PASS direct contributions: default-on preference, persistent opt-out, permission denial, crop-only payload, explicit send, retry receipt and opt-out');
+ console.log('PASS contributions: manual retries, one-time permission, automatic digit crops, unsupported source, cross-tab opt-out');
 }

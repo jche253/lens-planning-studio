@@ -30,6 +30,19 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
    }
   }
 
+  // On small IOLMaster scans K1 can look like Ki. Require the matching
+  // K2 label below it in the same column, keeping TK and averages separate.
+  if(type==='modern'){
+   const steep=rows.find(row=>/^K2$/i.test(row.words[0]?.text))?.words[0];
+   if(steep){
+    for(const row of rows){
+     const flat=row.words[0];
+     if(!/^K[il]$/i.test(flat?.text))continue;
+     const gap=steep.bbox.y0-flat.bbox.y0;
+     if(gap>0&&gap<25*scale&&Math.abs(steep.bbox.x0-flat.bbox.x0)<6*scale)flat.text='K1';
+    }
+   }
+  }
   const required=type==='lenstar'&&rows.some(r=>r.words.some(w=>/^\s*R[12](?=\[|$)/i.test(w.text)))?['AL','R1','R2']:['AL','K1','K2'];
   const hasLabel=(row,label)=>row.words.some(w=>new RegExp('^\\s*'+label+'(?=[.:\\[\\s]|$)','i').test(w.text));
   const missing=required.filter(label=>!rows.some(row=>hasLabel(row,label)));
@@ -56,7 +69,8 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
    const row=rows.find(l=>l.words.some(w=>isLabel(w)&&(!/^[x«]1/i.test(w.text)||l.words.some(token=>/^SE[:.]?$/i.test(token.text)))));if(!row)continue;
    const start=row.words.findIndex(isLabel);
    // Limit to the labeled cell, before the next unit/measurement or standard deviation.
-   const joined=row.words.slice(start).map(w=>w.text).join(' ');
+   let joined=row.words.slice(start).map(w=>w.text).join(' ');
+   if(type==='modern')joined=joined.replace(/^(K[12]\s+\d{2}),(\d{2})\b/i,'$1.$2');
    const re=type==='lenstar'?new RegExp('^\\s*'+labelPattern+'\\s*\\(?\\[[^\\]\\)[0-9]+[\\]\\)\\[]\\s*'+(radius?'\\d[.\\s]\\d{2}\\s*/?\\s*':'')+'(\\d+(?:\\.\\d+)?)','i'):new RegExp('^\\s*'+labelPattern+'\\s*[.:]?\\s*(\\d+(?:\\.\\d+)?)','i');
    let match=joined.match(re);
    // In a small R1/R2 row the radius, slash and diopters can collapse
@@ -78,6 +92,15 @@ export async function readAlternateLayout(worker,canvas,bitmap,words,scale,pair,
     const x=Math.min(...chosen.map(b=>b.x0))/scale-1,y=Math.min(...chosen.map(b=>b.y0))/scale-2;
     const width=(Math.max(...chosen.map(b=>b.x1))/scale-x)+1,height=(Math.max(...chosen.map(b=>b.y1))/scale-y)+2;
     result=await readNumberCrop(worker,bitmap,{x,y,width,height},key,match[1],type);
+    // The unit D can be recognized as a fifth zero. Keep it outside the
+    // automatic digit crop even if the recognition pass used the whole box.
+    if(type==='modern'&&key!=='al'&&/^\d{4}0$/.test(match[1])&&chosen.length===5){
+     result.digitRegion={x,y,width:chosen[3].x1/scale-x+1,height};
+    }
+    if(type==='lenstar'&&!radius&&key!=='al'&&joined.slice(end).trimStart().startsWith('/')){
+     // Remove the right padding next to the slash in a D/mm pair.
+     result.digitRegion={x,y,width:width-1.5,height};
+    }
    }
    cells[key]={...result,originalLine:joined};
    }else{

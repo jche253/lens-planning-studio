@@ -98,6 +98,6 @@ try{
  }
  const reopened=await ctx.newPage();await reopened.goto(`chrome-extension://${id}/import.html`);assert.equal(await reopened.locator('#save-corrections').isChecked(),true);assert.notEqual(await reopened.locator('#correction-count').textContent(),'0 saved examples');await reopened.close();
  await page.locator('#clear-corrections').click();assert.equal(await page.locator('#correction-count').textContent(),'0 saved examples');
- await testContributions(page,ctx,`chrome-extension://${id}/import.html`);
+ await testContributions(page,ctx,`chrome-extension://${id}/import.html`,png);
  console.log('PASS extension: OCR, readiness, preserved edits, source viewer, batch retry, additional calculations, identity transfer and new case');
 }finally{await ctx.close();}

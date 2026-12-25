@@ -1,6 +1,17 @@
+import {prepareAutomaticCrop} from './measurement-crops.js';
 export const contributionURL='https://script.google.com/macros/s/AKfycbwGRd-d5_bIdTaNFZX4MUFMcp77_JznqMDEdeT8mIlI_db2TCY_q-JoXqlbPRFcsAlRcg/exec';
 const origins=['https://script.google.com/*','https://script.googleusercontent.com/*'];
 const storageKey='barrett-contribution-v1';
+
+async function upload(request,signal){
+ const response=await fetch(contributionURL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(request),credentials:'omit',redirect:'follow',signal});
+ if(!response.ok)throw Error('The contribution service is unavailable.');
+ let result;
+ try{result=await response.json();}catch{throw Error('The contribution service needs updating. Contact the owner.');}
+ if(!result.ok)throw Error(result.error||'Upload failed.');
+ if(!/^[a-f0-9]{32}$/.test(result.receipt||''))throw Error('No valid receipt returned.');
+ return result.receipt;
+}
 
 // Only the standalone extension page calls this module. No content-script relay.
 export function initContributions(getSource){
@@ -16,24 +27,33 @@ export function initContributions(getSource){
   }catch{return {enabled:false};}
  }
  let settings=readSettings(),image,selection,staged,source,dragStart,sending=false,connecting=false,revision=0;
+ let automatic;
+ const autoToggle=$('contribution-auto');
  $('contribution-token').value=settings.token||'';
  const message=(text)=>{$('contribution-status').textContent=text;};
  function refresh(){
   $('contribute').hidden=!settings.enabled;
   $('contribute').disabled=!getSource()||sending||connecting;
   $('contribution-enabled').checked=settings.enabled;
+  $('automatic-option').hidden=!settings.enabled;
+  autoToggle.checked=settings.autoVerified===true;
+  autoToggle.disabled=connecting||sending||!settings.enabled;
   $('contribution-token').disabled=!!settings.token||sending||connecting;
   $('contribution-enabled').disabled=sending;
   $('contribution-send').disabled=!staged||sending||!settings.enabled;
   $('contribution-close').disabled=sending;
  }
  function discard(){revision++;image=null;source=null;selection=null;staged=null;dragStart=null;preview.removeAttribute('src');preview.hidden=true;canvas.width=1;canvas.height=1;}
- function invalidate(){discard();if(dialog.open)dialog.close();refresh();}
+ function cancelAutomatic(){
+  automatic?.abort();
+  automatic=null;
+ }
+ function invalidate(){cancelAutomatic();discard();if(dialog.open)dialog.close();message('');refresh();}
  window.addEventListener('storage',event=>{
   if(event.key!==storageKey&&event.key!==null)return;
   settings=readSettings();$('contribution-enabled').checked=settings.enabled===true;$('contribution-token').value=settings.token||'';
   if(!sending)invalidate();
-  message(settings.enabled?'Contributions enabled on this computer.':'Contributions turned off in another tab. No new uploads will be sent.');
+  message(!settings.enabled?'Contributions turned off in another tab.':settings.autoVerified?'Automatic sharing enabled for future imports.':'Automatic sharing is off.');
  });
  $('contribution-enabled').onchange=async()=>{
   settings={enabled:$('contribution-enabled').checked};
@@ -44,15 +64,19 @@ export function initContributions(getSource){
   message('Contributions are off. Previously sent crops remain in the collection.');
   try{await chrome.permissions.remove({origins});}catch{}
  };
- async function connect(ticket){
+ async function connect(ticket,autoVerified=false){
   const manualToken=$('contribution-token').value.trim();
   if(manualToken&&!/^[a-f0-9]{64}$/.test(manualToken))throw Error('Check the access code or clear it for automatic enrollment.');
   const allowed=await chrome.permissions.request({origins});
-  if(!allowed)throw Error('Google connection permission was declined. Choose Contribute measurement crop to try again.');
+  if(!allowed)throw Error('Google connection permission was declined. Try again to reconnect.');
   await navigator.locks.request(storageKey,async()=>{
    if(ticket!==revision||!readSettings().enabled)return;
    const saved=readSettings();
-   if(saved.token){settings=saved;return;}
+   if(saved.token){
+    settings=autoVerified?{...saved,autoVerified:true}:saved;
+    if(autoVerified)localStorage.setItem(storageKey,JSON.stringify(settings));
+    return;
+   }
    let token=manualToken,label;
    if(!token){
     const response=await fetch(contributionURL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'register',optIn:true}),signal:AbortSignal.timeout(30000)});
@@ -61,13 +85,65 @@ export function initContributions(getSource){
     token=enrollment.token;label=enrollment.label;
    }
    if(ticket!==revision||!readSettings().enabled)return;
-   settings={enabled:true,token,label};
+   settings={enabled:true,token,label,autoVerified};
    localStorage.setItem(storageKey,JSON.stringify(settings));
    $('contribution-token').value=token;
   });
  }
+ autoToggle.onchange=async()=>{
+  if(!autoToggle.checked){
+   cancelAutomatic();
+   settings={...readSettings(),autoVerified:false};
+   localStorage.setItem(storageKey,JSON.stringify(settings));
+   refresh();
+   message('Automatic sharing is off. You can still send a reviewed crop.');
+   return;
+  }
+  const ticket=revision;
+  connecting=true;
+  autoToggle.disabled=true;
+  $('contribute').disabled=true;
+  try{
+   await connect(ticket,true);
+   if(ticket===revision&&settings.autoVerified)message('Automatic sharing is on for future imports.');
+  }catch(error){
+   settings=readSettings();
+   if(ticket===revision)message('Automatic sharing is off. '+error.message);
+  }finally{connecting=false;refresh();}
+ };
+ function automaticToken(){
+  const saved=readSettings();
+  return saved.enabled&&saved.autoVerified===true?saved.token:undefined;
+ }
+ async function onImport(file,read,token){
+  if(!token||automaticToken()!==token)return;
+  const controller=new AbortController();
+  automatic=controller;
+  const {signal}=controller;
+  const active=()=>!signal.aborted&&automaticToken()===token;
+  message('Checking measurement crops locally…');
+  try{
+   if(!await chrome.permissions.contains({origins}))throw Error('Google permission is missing. Re-enable automatic sharing to reconnect.');
+   if(!active())return;
+   const crop=await prepareAutomaticCrop(file,read,signal);
+   if(!active())return;
+   if(!crop){message('No eligible numeric crops. This import stayed local.');return;}
+   const saved=readSettings();
+   if(!saved.enabled||saved.autoVerified!==true||saved.token!==token)return;
+   message('Sending isolated measurement digits…');
+   // This is the user's standing confirmation for synthetic or already
+   // de-identified inputs. Manual review settings alone never qualify.
+   const receipt=await upload({...crop,token,attested:saved.autoVerified},AbortSignal.any([signal,AbortSignal.timeout(45000)]));
+   if(active())message('Automatic contribution saved. Receipt: '+receipt);
+  }catch(error){
+   if(active())message('Automatic upload unconfirmed. '+(error.name==='TimeoutError'?'No receipt received.':error.message));
+  }finally{
+   if(automatic===controller)automatic=null;
+  }
+ }
  $('contribute').onclick=async()=>{
   const current=getSource();if(!settings.enabled||!current||sending||connecting)return;
+  cancelAutomatic();
   discard();const ticket=revision;
   connecting=true;refresh();
   try{await connect(ticket);}catch(error){if(ticket===revision)message(error.message);return;}
@@ -153,15 +229,11 @@ export function initContributions(getSource){
   try{
    if(!await chrome.permissions.contains({origins}))throw Error('Google connection permission is missing. Turn contributions off and enable them again.');
    if(!readSettings().enabled||readSettings().token!==request.token)throw Error('Contribution settings changed. Upload canceled.');
-   const response=await fetch(contributionURL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(request),credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
-   if(!response.ok)throw Error('The contribution service is unavailable. Retry this same crop later.');
-   let result;try{result=await response.json();}catch{throw Error('The contribution service needs updating. Contact the owner.');}
-   if(!result.ok)throw Error(result.error||'Upload failed. Retry this same crop.');
-   if(!/^[a-f0-9]{32}$/.test(result.receipt||''))throw Error('No valid receipt returned. Retry this same crop.');
-   $('contribution-result').textContent='Saved. Receipt: '+result.receipt;message('Last contribution saved. Receipt: '+result.receipt);discard();
+   const receipt=await upload(request,AbortSignal.timeout(45000));
+   $('contribution-result').textContent='Saved. Receipt: '+receipt;message('Last contribution saved. Receipt: '+receipt);discard();
   }catch(error){$('contribution-result').textContent=error.name==='TimeoutError'?'No receipt yet. Retry this same crop; duplicate uploads are prevented.':error.message;}
   finally{sending=false;dialog.querySelectorAll('input,select,button').forEach(el=>el.disabled=false);refresh();}
  };
 
- refresh();return {refresh,invalidate,isOpen:()=>dialog.open};
+ refresh();return {refresh,invalidate,automaticToken,onImport,isOpen:()=>dialog.open};
 }

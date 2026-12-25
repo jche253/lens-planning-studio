@@ -27,6 +27,24 @@ export async function readNumberCrop(worker,bitmap,region,key,initial='',layout=
   if(layout==='modern'&&['k1','k2'].includes(key)&&/^\d{2}\.\d{2}0$/.test(reading))reading=reading.slice(0,-1);
   readings.push(reading);
  }
+ // A missing decimal and final digit can leave a three-digit K bounding
+ // box. Check a wider crop at two scales, preserving the row's prefix.
+ if(layout==='modern'&&['k1','k2'].includes(key)&&/^\d{3}$/.test(initial)){
+  const width=region.width*1.25;
+  const votes=[];
+  for(const scale of [5,7]){
+   const start=readings.length;
+   for(const threshold of [0,150,175,200,225])await pass(scale,threshold,true,width);
+   votes.push(chooseReading(key,readings.slice(start)).value);
+  }
+  const result=chooseReading(key,readings);
+  if(!/^\d{2}\.\d{2}$/.test(result.value)||!result.value.replace('.','').startsWith(initial)||
+     !votes.every(value=>value===result.value)){
+   result.value='';
+   result.agreement='uncertain';
+  }
+  return {...result,region:{...region,width},readings};
+ }
  // Thresholding small Lenstar digits can close the loop of a 6. When
  // the row lost its decimal, keep the grayscale detail at several scales.
  const lostDecimal=layout==='lenstar'&&['k1','k2'].includes(key)&&/^\d{4}$/.test(initial);

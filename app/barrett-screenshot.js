@@ -48,19 +48,25 @@ export async function readBarrettScreenshot(worker,bitmap,pageText,threshold=200
   return value;
  }
  const identity=[];for(const [label,x,w] of ids){const v=await cell(x,136,w,false);if(v)identity.push(label+': '+v);}
- const text=['Barrett Universal II',...identity],targets={};
+ const text=['Barrett Universal II',...identity],targets={},measurementCells=[];
  for(const [side,x] of [['R',140],['L',516]])for(const [label,y] of rows){
   const v=await cell(x,y,51,true,label==='Refraction');if(!/^[-+]?\d+(?:\.\d+)?$/.test(v))continue;
   if(label==='Refraction'){if(Math.abs(Number(v))<=10)targets[side==='R'?'OD':'OS']=v;continue;}
   const range={'Axial Length':[12,38],'Measured K1':[30,60],'Measured K2':[30,60],'Optical ACD':[0,6],'Lens Thickness':[2,8],'WTW':[8,14]}[label];
   if(Number(v)<range[0]||Number(v)>range[1])continue;
+  const key={'Axial Length':'al','Measured K1':'k1','Measured K2':'k2'}[label];
+  if(key){
+   const box=located.get(`${x}:${y}`);
+   measurementCells.push({eye:side==='R'?'OD':'OS',key,value:v,
+    region:{x:(box.left+3)*sx,y:(box.top+3)*sy,width:45*sx,height:19*sy}});
+  }
   const unit=label.startsWith('Measured')?'D':'mm';text.push(`${label} (${side}) ${v} (${unit})`);
  }
  const a=await cell(348,170,76,true),constant=/^\d+(\.\d+)?$/.test(a)&&Number(a)>=112&&Number(a)<=125?a:'';
  // The validated form grid locates the identity fields even when their text is illegible.
  const identityTops=ids.map(([,x])=>located.get(`${x}:136`).top);
  const identityRow={top:Math.floor(Math.min(...identityTops)*sy),bottom:Math.ceil((Math.max(...identityTops)+26)*sy)};
- return {identityRow,text:text.join('\n'),identityText:identity.join('\n'),barrettInputs:{targets,constant}};
+ return {identityRow,text:text.join('\n'),identityText:identity.join('\n'),barrettInputs:{targets,constant},measurementCells};
 }
 
 

@@ -129,6 +129,7 @@ async function importFile(file){
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){status('Choose a PNG, JPEG or WebP screenshot.',true);return;}
  if(file.size>20_000_000){status('Maximum screenshot size is 20 MB.',true);return;}
  const firstImport=!previewURL;
+ const uploadToken=contributions.automaticToken();
  const ticket=epoch;pending=[];$('#retry').hidden=true;
  lock(true);status('Reading screenshot locally...');
  const sourceId=String(++sourceSequence),url=URL.createObjectURL(file);
@@ -156,6 +157,7 @@ async function importFile(file){
   $('#warnings').textContent=[...parsed.warnings,...state.sourceObservations.map(o=>o.eye+': '+o.value),...(incomingConflicts.length?['Conflicting measurements require manual review.']:[])].join(' ');
   const note=recovered.length?` Recovered ${recovered.join(', ')} on retry.`:'';
   render();status(`Read ${parsed.items.length} measurements.${note} Compare every input with the screenshot, choose your lens, then choose Prefill Barrett.`);
+  void contributions.onImport(file,read,uploadToken);
  }catch(e){if(!sources.has(sourceId))URL.revokeObjectURL(url);status('Could not read screenshot: '+e.message+'. You can enter measurements manually.',true);}
  finally{if(ticket===epoch){lock(false);$('#file').value='';}}
 }

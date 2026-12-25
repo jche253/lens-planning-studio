@@ -3,6 +3,10 @@ import {readBarrettScreenshot} from './barrett-screenshot.js';
 import {readAlternateLayout} from './alternate-layout.js';
 import {createWorker} from 'tesseract.js';
 
+export function createLocalOcrWorker(){
+ return createWorker('eng',1,{workerPath:'/ocr/worker.min.js',corePath:'/ocr/core',langPath:'/ocr/lang',workerBlobURL:false});
+}
+
 export async function readImage(blob,{width=1950,smooth=true,targets,threshold=200}={}){
  const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas');
  // Keep retry renderings distinct even if the original already exceeds the target width.
@@ -10,7 +14,7 @@ export async function readImage(blob,{width=1950,smooth=true,targets,threshold=2
  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
  canvas.getContext('2d').imageSmoothingEnabled=smooth;
  canvas.getContext('2d').imageSmoothingQuality='high';canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
- const worker=await createWorker('eng',1,{workerPath:'/ocr/worker.min.js',corePath:'/ocr/core',langPath:'/ocr/lang',workerBlobURL:false});
+ const worker=await createLocalOcrWorker();
  try{
   const {data}=await worker.recognize(canvas,{}, {text:true,blocks:true});
   // Mask entire rows because OCR can separate a form label from its value.
@@ -23,7 +27,11 @@ export async function readImage(blob,{width=1950,smooth=true,targets,threshold=2
    if(!identifierLabel.test(line.text)&&!dateOrContact.test(line.text))continue;
    const top=Math.max(0,Math.floor(line.bbox.y0/scaleY)-4);
    const bottom=Math.min(bitmap.height,Math.ceil(line.bbox.y1/scaleY)+4);
-   redactionRows.push({top,bottom});
+   // Lenstar's paired K/radius cells can match the date detector (e.g.
+   // 45.22/7.46). Keep masking the entire row in manual previews.
+   const withoutPairs=line.text.replace(/\b[KR][12]?\s*\[[^\]\d\n]{1,14}\]\s*(?:[4-9]\.\d{2}\/[2-6]\d\.\d{2}|[2-6]\d\.\d{2}\/[4-9]\.\d{2})\b/gi,' ');
+   const pairedOnly=withoutPairs!==line.text&&!identifierLabel.test(line.text)&&!dateOrContact.test(withoutPairs);
+   redactionRows.push({top,bottom,pairedOnly});
   }
   const barrett=await readBarrettScreenshot(worker,bitmap,data.text,threshold);if(barrett)return {...barrett,redactionRows:[...redactionRows,barrett.identityRow]};
   const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)));
