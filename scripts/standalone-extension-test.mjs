@@ -16,7 +16,11 @@ try{
  await page.locator('#surgeon').fill('Manual Physician');
  await page.locator('#include-identity').check();
  await ctx.setOffline(true);
+ assert.equal(await page.locator('#contribution-auto').isChecked(),true);
  await page.locator('#file').setInputFiles({name:'synthetic-biometry.png',mimeType:'image/png',buffer:png});
+ await page.locator('#automatic-off').click();
+ await page.waitForFunction(()=>document.querySelector('#file').disabled);
+ assert.equal(await page.locator('#contribution-auto').isChecked(),false);
  await page.waitForFunction(()=>!document.querySelector('#file').disabled,{timeout:60000});
  console.log('OCR status:',await page.locator('#status').textContent());assert.doesNotMatch(await page.locator('#status').textContent(),/Could not read/);assert.equal(await page.locator('[data-side=OD] [data-field=k1]').inputValue(),'43.25');assert.equal(await page.locator('[data-side=OS] [data-field=k2]').inputValue(),'44.00');
  assert.equal(await page.locator('#name').inputValue(),'Sample');assert.equal(await page.locator('#id').inputValue(),'001234');assert.equal(await page.locator('#surgeon').inputValue(),'Manual Physician');

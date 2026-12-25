@@ -129,7 +129,7 @@ async function importFile(file){
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){status('Choose a PNG, JPEG or WebP screenshot.',true);return;}
  if(file.size>20_000_000){status('Maximum screenshot size is 20 MB.',true);return;}
  const firstImport=!previewURL;
- const uploadToken=contributions.automaticToken();
+ const uploadToken=await contributions.beforeImport();
  const ticket=epoch;pending=[];$('#retry').hidden=true;
  lock(true);status('Reading screenshot locally...');
  const sourceId=String(++sourceSequence),url=URL.createObjectURL(file);

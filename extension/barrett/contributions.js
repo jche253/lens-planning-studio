@@ -20,15 +20,17 @@ export function initContributions(getSource){
  function readSettings(){
   try{
    const raw=localStorage.getItem(storageKey);
-   if(raw===null)return {enabled:true};
-   const saved=JSON.parse(raw);
+   const saved=raw===null?{enabled:true}:JSON.parse(raw);
    if(saved.enabled!==true)return {enabled:false};
-   return /^[a-f0-9]{64}$/.test(saved.token||'')?saved:{enabled:true};
+   // 0.14.0 stored an unchecked automatic option as autoVerified:false.
+   // A default preference never counts as confirmation of the source.
+   const preference=saved.automatic??(saved.autoVerified!==false);
+   return /^[a-f0-9]{64}$/.test(saved.token||'')?{...saved,automatic:preference}:{enabled:true,automatic:preference};
   }catch{return {enabled:false};}
  }
  let settings=readSettings(),image,selection,staged,source,dragStart,sending=false,connecting=false,revision=0;
  let automatic;
- const autoToggle=$('contribution-auto');
+ const autoToggle=$('contribution-auto'),setup=$('automatic-setup');
  $('contribution-token').value=settings.token||'';
  const message=(text)=>{$('contribution-status').textContent=text;};
  function refresh(){
@@ -36,7 +38,7 @@ export function initContributions(getSource){
   $('contribute').disabled=!getSource()||sending||connecting;
   $('contribution-enabled').checked=settings.enabled;
   $('automatic-option').hidden=!settings.enabled;
-  autoToggle.checked=settings.autoVerified===true;
+  autoToggle.checked=settings.automatic===true;
   autoToggle.disabled=connecting||sending||!settings.enabled;
   $('contribution-token').disabled=!!settings.token||sending||connecting;
   $('contribution-enabled').disabled=sending;
@@ -48,15 +50,15 @@ export function initContributions(getSource){
   automatic?.abort();
   automatic=null;
  }
- function invalidate(){cancelAutomatic();discard();if(dialog.open)dialog.close();message('');refresh();}
+ function invalidate(){cancelAutomatic();discard();if(dialog.open)dialog.close();if(setup.open)setup.close();message('');refresh();}
  window.addEventListener('storage',event=>{
   if(event.key!==storageKey&&event.key!==null)return;
   settings=readSettings();$('contribution-enabled').checked=settings.enabled===true;$('contribution-token').value=settings.token||'';
   if(!sending)invalidate();
-  message(!settings.enabled?'Contributions turned off in another tab.':settings.autoVerified?'Automatic sharing enabled for future imports.':'Automatic sharing is off.');
+  message(!settings.enabled?'Contributions turned off in another tab.':!settings.automatic?'Automatic sharing is off.':settings.autoVerified?'Automatic sharing enabled for future imports.':'Confirm sources on the next import.');
  });
  $('contribution-enabled').onchange=async()=>{
-  settings={enabled:$('contribution-enabled').checked};
+  settings=$('contribution-enabled').checked?{enabled:true,automatic:false}:{enabled:false};
   localStorage.setItem(storageKey,JSON.stringify(settings));
   $('contribution-token').value='';
   invalidate();
@@ -73,7 +75,7 @@ export function initContributions(getSource){
    if(ticket!==revision||!readSettings().enabled)return;
    const saved=readSettings();
    if(saved.token){
-    settings=autoVerified?{...saved,autoVerified:true}:saved;
+    settings=autoVerified?{...saved,automatic:true,autoVerified:true}:saved;
     if(autoVerified)localStorage.setItem(storageKey,JSON.stringify(settings));
     return;
    }
@@ -85,35 +87,53 @@ export function initContributions(getSource){
     token=enrollment.token;label=enrollment.label;
    }
    if(ticket!==revision||!readSettings().enabled)return;
-   settings={enabled:true,token,label,autoVerified};
+   settings={enabled:true,token,label,automatic:autoVerified||saved.automatic,autoVerified};
    localStorage.setItem(storageKey,JSON.stringify(settings));
    $('contribution-token').value=token;
   });
  }
- autoToggle.onchange=async()=>{
-  if(!autoToggle.checked){
-   cancelAutomatic();
-   settings={...readSettings(),autoVerified:false};
-   localStorage.setItem(storageKey,JSON.stringify(settings));
-   refresh();
-   message('Automatic sharing is off. You can still send a reviewed crop.');
-   return;
-  }
+ function optOut(){
+  cancelAutomatic();
+  settings={...readSettings(),automatic:false,autoVerified:false};
+  localStorage.setItem(storageKey,JSON.stringify(settings));
+  refresh();
+  message('Automatic sharing is off. You can still send a reviewed crop.');
+ }
+ function setupAutomatic(){
   const ticket=revision;
-  connecting=true;
-  autoToggle.disabled=true;
-  $('contribute').disabled=true;
-  try{
-   await connect(ticket,true);
-   if(ticket===revision&&settings.autoVerified)message('Automatic sharing is on for future imports.');
-  }catch(error){
-   settings=readSettings();
-   if(ticket===revision)message('Automatic sharing is off. '+error.message);
-  }finally{connecting=false;refresh();}
- };
+  return new Promise(resolve=>{
+   const confirm=$('automatic-confirm');
+   let token;
+   setup.onclose=()=>resolve(ticket===revision?token:undefined);
+   setup.oncancel=event=>{event.preventDefault();$('automatic-off').click();};
+   $('automatic-off').onclick=()=>{revision++;optOut();setup.close();};
+   confirm.onclick=async()=>{
+    connecting=true;confirm.disabled=true;
+    try{
+     await connect(ticket,true);
+     if(ticket===revision){
+      token=automaticToken();
+      if(token)message('Automatic sharing is on for future imports.');
+     }
+    }catch(error){
+     if(ticket===revision){optOut();message('Automatic sharing is off. '+error.message);}
+    }finally{
+     connecting=false;confirm.disabled=false;refresh();
+     if(ticket===revision)setup.close();
+    }
+   };
+   setup.showModal();
+  });
+ }
+ autoToggle.onchange=()=>autoToggle.checked?setupAutomatic():optOut();
  function automaticToken(){
   const saved=readSettings();
-  return saved.enabled&&saved.autoVerified===true?saved.token:undefined;
+  return saved.enabled&&saved.automatic===true&&saved.autoVerified===true?saved.token:undefined;
+ }
+ function beforeImport(){
+  const saved=readSettings();
+  if(!saved.enabled||!saved.automatic)return;
+  return automaticToken()||setupAutomatic();
  }
  async function onImport(file,read,token){
   if(!token||automaticToken()!==token)return;
@@ -129,7 +149,7 @@ export function initContributions(getSource){
    if(!active())return;
    if(!crop){message('No eligible numeric crops. This import stayed local.');return;}
    const saved=readSettings();
-   if(!saved.enabled||saved.autoVerified!==true||saved.token!==token)return;
+   if(!saved.enabled||!saved.automatic||saved.autoVerified!==true||saved.token!==token)return;
    message('Sending isolated measurement digits…');
    // This is the user's standing confirmation for synthetic or already
    // de-identified inputs. Manual review settings alone never qualify.
@@ -235,5 +255,5 @@ export function initContributions(getSource){
   finally{sending=false;dialog.querySelectorAll('input,select,button').forEach(el=>el.disabled=false);refresh();}
  };
 
- refresh();return {refresh,invalidate,automaticToken,onImport,isOpen:()=>dialog.open};
+ refresh();return {refresh,invalidate,beforeImport,onImport,isOpen:()=>dialog.open||setup.open||connecting};
 }

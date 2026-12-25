@@ -27,13 +27,14 @@ export async function testContributions(page,ctx,extensionURL,png){
  });
 
  await page.locator('#contribution-auto').click();
+ await page.locator('#automatic-confirm').click();
  await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('declined'));
  assert.equal(await page.locator('#contribution-auto').isChecked(),false);
  await page.locator('#contribute').click();
  await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('declined'));
  assert.ok(await page.locator('#contribution-enabled').isChecked());
  assert.equal(await page.evaluate(()=>window.registrations),0);
- assert.equal(await page.evaluate(()=>localStorage.getItem('barrett-contribution-v1')),null);
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('barrett-contribution-v1'))),{enabled:true,automatic:false,autoVerified:false});
  await page.evaluate(()=>{window.allowContribution=true;});
  await page.locator('#contribute').click();
  await page.locator('#contribution-close').waitFor();
@@ -43,6 +44,7 @@ export async function testContributions(page,ctx,extensionURL,png){
  await another.getByText('Recognition improvements',{exact:true}).click();
  await another.getByText('Contribute measurement crops',{exact:true}).click();
  assert.equal(await another.locator('#contribution-enabled').isChecked(),true);
+ assert.equal(await another.locator('#contribution-auto').isChecked(),false);
  assert.equal(await another.locator('#contribution-token').inputValue(),'a'.repeat(64));
  await another.evaluate(()=>{chrome.permissions.remove=async()=>true;});
  await another.locator('#contribution-enabled').uncheck();
@@ -98,18 +100,29 @@ export async function testContributions(page,ctx,extensionURL,png){
  assert.equal(await page.locator('#contribution-auto').isChecked(),false);
  const registrationCount=await page.evaluate(()=>window.registrations);
  await page.locator('#contribution-auto').check();
+ await page.locator('#automatic-confirm').click();
  await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.includes('future imports'));
  assert.equal(await page.evaluate(()=>window.contributionRequests.length),2);
  assert.equal(await page.evaluate(()=>window.registrations),registrationCount);
  const secondTab=await ctx.newPage();
  await secondTab.goto(extensionURL);
  assert.equal(await secondTab.locator('#contribution-auto').isChecked(),true);
+ // Simulate an upgrade from 0.14.0 with an explicit opt-out, then a fresh profile.
+ await secondTab.evaluate(()=>localStorage.setItem('barrett-contribution-v1',JSON.stringify({enabled:true,autoVerified:false,token:'a'.repeat(64)})));
+ await page.waitForFunction(()=>!document.querySelector('#contribution-auto').checked);
+ await secondTab.evaluate(()=>localStorage.removeItem('barrett-contribution-v1'));
+ await page.waitForFunction(()=>document.querySelector('#contribution-auto').checked);
  // A second image can conflict with the existing case. Only the incoming
  // test image's isolated digits and OCR readings may leave the helper.
  const sample=resolve('tests/fixtures/screenshot-styles/barrett-large.png');
  await page.locator('#file').setInputFiles(sample);
+ await page.locator('#automatic-setup').waitFor();
+ assert.equal(await page.evaluate(()=>window.registrations),registrationCount);
+ assert.equal(await page.evaluate(()=>window.contributionRequests.length),2);
+ await page.locator('#automatic-confirm').click();
  await page.waitForFunction(()=>document.querySelector('#contribution-status').textContent.startsWith('Automatic contribution saved.'),null,{timeout:60000});
  const auto=await page.evaluate(()=>window.contributionRequests.map(r=>r.body));
+ assert.equal(await page.evaluate(()=>window.registrations),registrationCount+1);
  assert.equal(auto.length,3);
  assert.deepEqual(Object.keys(auto[2]).sort(),Object.keys(sent[1].body).sort());
  assert.equal(auto[2].layout,'Barrett form');
